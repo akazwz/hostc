@@ -14,7 +14,7 @@ Other targets: `127.0.0.1:8080` (host and port) or a full origin such as `https:
 
 The public URL is the first `https://` URL printed, on its own line:
 
-      https://k7m2xq9pa4dn.hostc.app  → http://localhost:3000
+      https://k7m2xq9pa4dnw3hs.hostc.app  → http://localhost:3000
 
 Read it from the output; never guess it. Afterwards hostc logs one line per request: time, method, status, path, duration.
 
@@ -30,14 +30,6 @@ Read it from the output; never guess it. Afterwards hostc logs one line per requ
 Send SIGINT (Ctrl+C) or SIGTERM. The URL stops working immediately. Starting hostc again always gives a new URL.
 
 Exit codes: 0 stopped or help/version, 1 could not create or keep the tunnel (read the printed error), 2 invalid arguments.
-
-## Codex from a browser (experimental)
-
-Only when the user asks to use Codex from their phone or another browser:
-
-    npx hostc@latest codex
-
-It needs the Codex CLI on the machine, and prints a private link. Anyone with that link can read any file and run any command as the user, so give it only to the user, never put it in a file, log or commit, and stop it when they are done. `--qr` also prints a QR code. `--here` shows only the current directory; commands can still reach the whole machine.
 
 ## Errors a visitor can get
 

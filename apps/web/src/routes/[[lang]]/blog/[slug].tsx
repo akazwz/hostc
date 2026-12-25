@@ -11,21 +11,17 @@ import { currentLocale, currentPath, LANGUAGE_TAGS, localized, UI } from "../../
 import { site } from "../../../site.ts";
 import { Markdown } from "../../../ui/Markdown.tsx";
 import { Note, Page, PageTitle } from "../../../ui/Page.tsx";
-import { color, media, text } from "../../../ui/tokens.stylex.ts";
+import { line, space, text, weight } from "../../../ui/tokens.stylex.ts";
 
 export const route = defineFileRoute("/:lang?/blog/:slug", { matchFilters: { lang: ["zh"] } });
 
 const styles = stylex.create({
-	cta: {
-		marginBlockStart: "48px",
-		padding: { default: "24px", [media.narrow]: "16px" },
-		borderWidth: "1px",
-		borderStyle: "solid",
-		borderColor: color.line,
-		borderRadius: "12px",
-		backgroundColor: color.subtle,
+	title: {
+		marginBlock: `${space.block} ${space.md}`,
+		fontSize: text.subtitle,
+		fontWeight: weight.semibold,
+		lineHeight: line.subtitle,
 	},
-	ctaTitle: { marginBlock: "0 2px", fontSize: text.lg, fontWeight: 600 },
 });
 
 const TRY = {
@@ -61,8 +57,8 @@ export default function Post() {
 				<time datetime={post.date}>{post.date}</time>
 			</Note>
 			<Markdown source={post.body} />
-			<section {...stylex.attrs(styles.cta)}>
-				<h2 {...stylex.attrs(styles.ctaTitle)}>{TRY[locale]}</h2>
+			<section>
+				<h2 {...stylex.attrs(styles.title)}>{TRY[locale]}</h2>
 				<Command>npx hostc@latest 3000</Command>
 			</section>
 			<RelatedLinks

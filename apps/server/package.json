@@ -13,8 +13,8 @@
 		"@hostc/protocol": "workspace:*"
 	},
 	"devDependencies": {
-		"@cloudflare/vitest-plugin": "^1.9.2",
-		"cf": "1.0.0-rc.6",
-		"wrangler": "^4.168.0"
+		"@cloudflare/vitest-plugin": "^1.13.2",
+		"cf": "1.4.0",
+		"wrangler": "^4.177.0"
 	}
 }

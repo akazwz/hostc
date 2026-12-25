@@ -42,7 +42,7 @@ const HOUR_MS = 60 * 60_000;
 const GIB = 1024 * 1024 * 1024;
 
 /**
- * Generous for local development (including multi-GB web apps, Vite/Next.js HMR, and `hostc codex`),
+ * Generous for local development (including multi-GB web apps and Vite/Next.js HMR),
  * while strictly cutting off public proxy / VPN-over-WebSocket relays before they can burn DO quota.
  */
 export const FREE_LIMITS: TunnelLimits = {

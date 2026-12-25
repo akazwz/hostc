@@ -27,13 +27,13 @@ and the apex `hostc.app` redirects to `hostc.dev`.
 | Root directory    | `apps/server`                                                                             | `apps/web`                                                      |
 | Build command     | `pnpm install --frozen-lockfile`                                                          | `pnpm install --frozen-lockfile`                                |
 | Deploy command    | `pnpm run deploy`                                                                         | `pnpm run deploy`                                               |
-| Build variables   | `NODE_VERSION=22` `PNPM_VERSION=12.23.0` `API_DOMAIN=hostc.dev` `TUNNEL_DOMAIN=hostc.app` | `NODE_VERSION=22` `PNPM_VERSION=12.23.0` `WEB_DOMAIN=hostc.dev` |
+| Build variables   | `NODE_VERSION=22` `PNPM_VERSION=12.30.1` `API_DOMAIN=hostc.dev` `TUNNEL_DOMAIN=hostc.app` | `NODE_VERSION=22` `PNPM_VERSION=12.30.1` `WEB_DOMAIN=hostc.dev` |
 | Build watch paths | `apps/server/*`, `packages/protocol/*`, `pnpm-lock.yaml`                                  | `apps/web/*`, `apps/cli/CHANGELOG.md`, `pnpm-lock.yaml`         |
 
 Workers Builds defaults to an older pnpm and does not read `packageManager`, hence `PNPM_VERSION`.
 `NODE_VERSION=22` builds on the Node.js major that CI tests; the image's default Node.js can be older
 than cf requires. Read and change these settings with the `cf builds workers` commands, for example
-`cf builds workers edit <script-tag> --production-settings-environment-variables '{"PNPM_VERSION":{"value":"12.23.0","is_secret":false}}'`
+`cf builds workers edit <script-tag> --production-settings-environment-variables '{"PNPM_VERSION":{"value":"12.30.1","is_secret":false}}'`
 (`cf workers get <name>` prints the script tag `id`).
 The TypeScript configurations name each route's zone explicitly (this account has SSL for SaaS, which rejects
 inferred zones). The zone defaults to the domain; set `API_ZONE`, `TUNNEL_ZONE` or `WEB_ZONE` when a

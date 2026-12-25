@@ -38,7 +38,7 @@ export async function verifyTunnelId(secret: string, tunnelId: string): Promise<
 
 async function signIdTag(secret: string, body: string): Promise<string> {
 	const signature = new Uint8Array(
-		await crypto.subtle.sign("HMAC", await importKey(secret), encoder.encode(`id:${body}`) as Uint8Array<ArrayBuffer>),
+		await crypto.subtle.sign("HMAC", await importKey(secret), encoder.encode(`id:${body}`)),
 	);
 	let tag = "";
 	for (let index = 0; index < TUNNEL_ID_TAG_LENGTH; index += 1) {
@@ -61,7 +61,7 @@ export async function verifyConnectToken(secret: string, tunnelId: string, token
 }
 
 function message(tunnelId: string): Uint8Array<ArrayBuffer> {
-	return encoder.encode(`connect:${tunnelId}`) as Uint8Array<ArrayBuffer>;
+	return encoder.encode(`connect:${tunnelId}`);
 }
 
 function importKey(secret: string): Promise<CryptoKey> {

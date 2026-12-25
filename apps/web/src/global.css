@@ -4,7 +4,10 @@
 :root {
 	color-scheme: light dark;
 	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
 	-webkit-text-size-adjust: 100%;
+	/* What the keyboard reaches is not hidden under the header, which stays in view. */
+	scroll-padding-block-start: 5rem;
 }
 
 *,

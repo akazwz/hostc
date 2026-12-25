@@ -2,14 +2,32 @@
 
 hostc.dev is Solid 2 with file routes in `src/routes`, rendered to static HTML at build time by
 `prerender-crawler`. Solid only runs during the build: `vite.config.ts` removes its scripts from the
-output, because pages are text and links and hydrating them would only cost download time. Styles are StyleX, with tokens in `src/ui/tokens.stylex.ts`, as in `apps/codex-web`. No component
-library, no web fonts. Solid 2 is not React or Solid 1: read
+output, because pages are text and links and hydrating them would only cost download time. Styles are
+StyleX. No component library, no web fonts. Solid 2 is not React or Solid 1: read
 `node_modules/solid-js/CHEATSHEET.md` before writing components.
 
-The site exists to explain hostc and to be found by people searching for what it does. It should
-look professional, simple and modern: one column, plenty of space, nothing decorative.
+The site exists to explain hostc and to be found by people searching for what it does.
 
-- Keep Solid, the router and the Vite plugin on the versions `apps/codex-web` uses.
+## Design
+
+The look is the landing-page half of the owner's `client-template` design system: quiet, all grey, one
+main action in ink. Every value is in `src/ui/tokens.stylex.ts`; `pnpm lint:design` fails on a literal, and
+on any border or shadow. When a value is missing, change the tokens instead of making an exception.
+
+- No brand hue. The orange stays in the logo. Green marks a request that went through, in the demonstration only.
+- Surfaces are told apart by tone. Sections of the home page fill the width and alternate between `sheet`
+  and `floor`; the footer is `floor`, so the last section is `sheet`. Tables and lists use space, not lines.
+- Five sizes of type, each meaning one thing (see `text`). Don't pick an in-between size.
+- The home page spreads in `frame.page`. Every other page is one column of `frame.reading`, header and footer included.
+- Items side by side are about as long as each other: a short name and one sentence, 12 to 18 English
+  words or 20 to 35 Chinese characters. Say a thing in one place only.
+- One `primary` button per page, and only the home page has one: copying the command.
+- `src/components/Demo.tsx` draws what hostc does in HTML, as one `role="img"`. The terminal in it says what the
+  CLI prints, line for line. It plays once, moves nothing but opacity, and is already finished under reduced motion.
+- Forced colors take fills away: anything told apart by its fill also gets `base.forcedEdge`.
+
+## Rules
+
 - A page sets its head through `src/components/Head.tsx`. A page nothing links to is not built, so
   link it from the footer or a list.
 - Markdown renders through `src/ui/Markdown.tsx`, node by node, so it uses StyleX too. It throws on a
@@ -19,12 +37,7 @@ look professional, simple and modern: one column, plenty of space, nothing decor
   to teach, and never to fill a schedule.
 - Comparisons live in `src/content/alternatives.ts`. Be fair: each page says when the other product
   is the better choice, and links its sources.
-- Colors come from the logo: zinc neutrals (dark scheme on a soft #1c1c1f, never pure black), white
-  and orange, used for links and the command's prompt. The orange-to-pink gradient stays in the logo.
-  Don't bring in other hues or a tinted paper background. The terminal's green marks status codes only.
-- `src/ui/tokens.stylex.ts` holds every color, with its dark value; check both
-  schemes and a 390px-wide phone after changes.
-- `src/components/Terminal.tsx` copies what the CLI prints; keep them in step.
+- Check both schemes, a 390px and a 320px phone, forced colors and reduced motion after changes.
 - After a change, run `WEB_DOMAIN=hostc.dev pnpm -F web build` and open the built pages in a browser. A build can succeed with
   pages that look wrong.
 - Statements about other products come from their documentation. Update `CHECKED_ON` in

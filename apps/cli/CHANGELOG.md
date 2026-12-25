@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Removed `hostc codex` and its `--here` option. It was an experiment that hardly anyone used, and its link
+  could run any command on your machine. Updated `ws` to 8.23.4.
+
 ## 2.2.0
 
 - Protocol version 6: when the server closes a tunnel because it reached a usage or duration limit

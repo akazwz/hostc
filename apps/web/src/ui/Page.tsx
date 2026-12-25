@@ -1,25 +1,26 @@
 import type { JSX } from "@solidjs/web";
 import * as stylex from "@stylexjs/stylex";
 
-import { color, media, text } from "./tokens.stylex.ts";
+import { base } from "./base.ts";
+import { color, line, space, text, tracking, weight } from "./tokens.stylex.ts";
 
 const styles = stylex.create({
-	page: { paddingBlock: { default: "48px 80px", [media.narrow]: "32px 56px" } },
+	page: { paddingBlock: `${space.lg} ${space.section}` },
 	title: {
 		margin: 0,
-		fontSize: "clamp(32px, 6vw, 44px)",
-		fontWeight: 600,
-		lineHeight: 1.15,
-		letterSpacing: "-0.025em",
+		fontSize: text.title,
+		fontWeight: weight.semibold,
+		lineHeight: line.title,
+		letterSpacing: tracking.title,
 		textWrap: "balance",
 	},
-	lead: { marginBlock: "18px 36px", color: color.muted, fontSize: text.lead, lineHeight: 1.55 },
-	note: { marginBlock: "12px 28px", color: color.muted, fontSize: text.sm },
+	lead: { marginBlock: `${space.md} ${space.block}`, color: color.muted, textWrap: "pretty" },
+	note: { marginBlock: `${space.md} ${space.lg}`, color: color.muted, fontSize: text.ui, lineHeight: line.ui },
 });
 
-/** The frame of every page but the home page. */
+/** The frame of every page but the home page: one column to read. */
 export function Page(props: { children: JSX.Element }) {
-	return <main {...stylex.attrs(styles.page)}>{props.children}</main>;
+	return <main {...stylex.attrs(base.reading, styles.page)}>{props.children}</main>;
 }
 
 export function PageTitle(props: { children: JSX.Element }) {

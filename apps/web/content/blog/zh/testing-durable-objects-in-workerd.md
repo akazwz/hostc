@@ -15,7 +15,7 @@ hostc 的隧道服务是一个带 WebSocket、休眠和流控的 Durable Object�
 ```ts
 import { env, evictDurableObject, runInDurableObject, SELF } from "cloudflare:test";
 
-const response = await SELF.fetch("https://k7m2xq9pa4dn.tunnel.test/");
+const response = await SELF.fetch("https://k7m2xq9pa4dnw3hs.tunnel.test/");
 
 const waiting = await runInDurableObject(
 	env.TUNNEL.getByName(id),

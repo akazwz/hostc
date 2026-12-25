@@ -7,9 +7,8 @@ allowBuilds:
   workerd: true
 
 # @stylexjs/unplugin 0.19.2 still declares unplugin ^2.3.11; unplugin 3 works with it.
-peerDependencyRules:
-  allowedVersions:
-    "@stylexjs/unplugin>unplugin": "3"
+overrides:
+  "@stylexjs/unplugin>unplugin:peer": "^2.3.11 || ^3.0.0"
 
 permissions:
   "@solidjs/diagnostics":

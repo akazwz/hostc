@@ -2,19 +2,18 @@ import * as stylex from "@stylexjs/stylex";
 import { For } from "solid-js";
 
 import { base } from "../ui/base.ts";
-import { color, text } from "../ui/tokens.stylex.ts";
+import { line, size, space, text, weight } from "../ui/tokens.stylex.ts";
 
 const styles = stylex.create({
-	section: {
-		marginBlockStart: "56px",
-		paddingBlockStart: "28px",
-		borderTopWidth: "1px",
-		borderTopStyle: "solid",
-		borderTopColor: color.line,
+	section: { marginBlockStart: space.block },
+	title: {
+		marginBlock: `0 ${space.sm}`,
+		fontSize: text.subtitle,
+		fontWeight: weight.semibold,
+		lineHeight: line.subtitle,
 	},
-	title: { marginBlock: "0 12px", fontSize: text.lg, fontWeight: 600 },
 	list: { margin: 0, padding: 0, listStyleType: "none" },
-	item: { paddingBlock: "5px", fontSize: text.md },
+	item: { display: "flex", alignItems: "center", minHeight: size.row },
 });
 
 export function RelatedLinks(props: { title: string; links: { href: string; label: string }[] }) {
@@ -25,7 +24,7 @@ export function RelatedLinks(props: { title: string; links: { href: string; labe
 				<For each={props.links}>
 					{(link) => (
 						<li {...stylex.attrs(styles.item)}>
-							<a href={link.href} {...stylex.attrs(base.listLink, base.focusRing)}>
+							<a href={link.href} {...stylex.attrs(base.textLink, base.focusRing)}>
 								{link.label}
 							</a>
 						</li>

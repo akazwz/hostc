@@ -61,6 +61,7 @@ export const TUNNEL_ID_LENGTH = 16;
 /**
  * What a client may ask to have in front of the id, so that the address says what it opens. A fixed list:
  * free text would let a link pose as another site. Never part of the id, and `-` is not in its alphabet.
+ * `codex` is for CLIs from 2.1.0 to 2.2.0, whose `hostc codex` asks for it; the current one asks for none.
  */
 export const TUNNEL_PREFIXES = ["codex"] as const;
 export type TunnelPrefix = (typeof TUNNEL_PREFIXES)[number];
