@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.3.0
 
 - Removed `hostc codex` and its `--here` option. It was an experiment that hardly anyone used, and its link
   could run any command on your machine. Updated `ws` to 8.23.4.
