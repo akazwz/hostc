@@ -44,14 +44,14 @@ app.listen(3000);
 npx hostc@latest 3000
 ```
 
-hostc 会打印一个地址，比如 `https://k7m2xq9pa4dn.hostc.app`，不用注册。
+hostc 会打印一个地址，比如 `https://k7m2xq9pa4dnw3hs.hostc.app`，不用注册。
 
 ## 3. 在 Stripe 添加接口
 
 在 Stripe 后台添加一个 Webhook 接口，填上地址加路由：
 
 ```text
-https://k7m2xq9pa4dn.hostc.app/webhooks/stripe
+https://k7m2xq9pa4dnw3hs.hostc.app/webhooks/stripe
 ```
 
 查看这个接口的签名密钥（以 `whsec_` 开头），启动服务时设为 `STRIPE_WEBHOOK_SECRET`。

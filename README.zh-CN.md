@@ -20,7 +20,7 @@ npx hostc@latest 3000
 ```
 
 ```text
-  https://k7m2xq9pa4dn.hostc.app  → http://localhost:3000
+  https://k7m2xq9pa4dnw3hs.hostc.app  → http://localhost:3000
 
   Anyone with this URL can reach your local server. Press Ctrl+C to stop.
 ```
@@ -55,7 +55,6 @@ hostc 免费开源。如果它帮到了你，欢迎[在 GitHub 上点个 Star](h
 
 ```text
 hostc <target> [options]
-hostc codex [options]
 
   3000                     http://localhost:3000
   127.0.0.1:8080           http://127.0.0.1:8080
@@ -63,7 +62,6 @@ hostc codex [options]
 
   --server <url>   隧道服务器（环境变量 HOSTC_SERVER）
   --qr             打印公网地址的二维码
-  --here           hostc codex：只显示当前目录（命令仍能访问整台电脑）
   -h, --help       显示帮助
   -v, --version    显示版本
 ```
@@ -92,20 +90,6 @@ hostc codex [options]
 | `502` Local server unavailable | 隧道正常，但本地服务没有响应 | 确认它运行在你给 hostc 的端口上 |
 | `503` Tunnel busy              | 同时进来的请求太多           | 稍后再试                        |
 | `504` Local server timed out   | 2 分钟内没有开始响应         | 查一下本地服务卡在哪里          |
-
-## hostc codex（实验性）
-
-在任何浏览器里（包括手机）使用你电脑上的 Codex CLI：
-
-```sh
-npx hostc@latest codex --qr
-```
-
-这是实验性功能，依赖的 Codex 协议也标记为实验性。使用前请先了解：
-
-- **链接能控制你的电脑。** 拿到链接的人能以你的身份读取任何文件、运行任何命令。请像密码一样保管，不要发到聊天里，也不要在共享屏幕上显示二维码。
-- **“询问批准”防不住链接泄露。** 新会话在行动前会询问，但拿到链接的人自己就能批准。`--here` 只是只显示当前目录，命令仍然能访问整台电脑。
-- **链接在你停止之前一直有效。** token 是随机生成的，只保存在内存里，每次启动都会更换。按 Ctrl+C 结束访问，目前没有其他撤销方式。
 
 hostc 是开源的，你也可以[自己部署](#自部署)，并使用 `--server`。
 

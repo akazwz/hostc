@@ -11,26 +11,9 @@ import { currentLocale, currentPath, localized, UI } from "../../../i18n.ts";
 import { base } from "../../../ui/base.ts";
 import { H2, Item, List, Prose } from "../../../ui/Markdown.tsx";
 import { Lead, Note, Page, PageTitle } from "../../../ui/Page.tsx";
-import { color, text } from "../../../ui/tokens.stylex.ts";
+import { Cell, HeadCell, RowHead, Table } from "../../../ui/Table.tsx";
 
 export const route = defineFileRoute("/:lang?/alternatives/:slug", { matchFilters: { lang: ["zh"] } });
-
-const styles = stylex.create({
-	tableBox: { overflowX: "auto" },
-	table: { width: "100%", borderCollapse: "collapse", fontSize: text.md, lineHeight: 1.5 },
-	cell: {
-		paddingBlock: "12px",
-		paddingInline: "0 16px",
-		borderBottomWidth: "1px",
-		borderBottomStyle: "solid",
-		borderBottomColor: color.line,
-		fontWeight: 400,
-		textAlign: "start",
-		verticalAlign: "top",
-	},
-	strong: { fontWeight: 600 },
-	rowLabel: { color: color.muted, whiteSpace: "nowrap" },
-});
 
 const COPY = {
 	en: {
@@ -88,30 +71,26 @@ export default function Alternative() {
 			<Crumbs section={{ label: UI[locale].alternatives, path: "/alternatives" }} />
 			<PageTitle>{heading}</PageTitle>
 			<Lead>{item.lead[locale]}</Lead>
-			<div {...stylex.attrs(styles.tableBox)}>
-				<table {...stylex.attrs(styles.table)}>
-					<thead>
-						<tr>
-							<th {...stylex.attrs(styles.cell)} />
-							<th {...stylex.attrs(styles.cell, styles.strong)}>hostc</th>
-							<th {...stylex.attrs(styles.cell, styles.strong)}>{item.name}</th>
-						</tr>
-					</thead>
-					<tbody>
-						<For each={Object.keys(ROW_LABELS) as Row[]}>
-							{(row) => (
-								<tr>
-									<th scope="row" {...stylex.attrs(styles.cell, styles.rowLabel)}>
-										{ROW_LABELS[row][locale]}
-									</th>
-									<td {...stylex.attrs(styles.cell)}>{HOSTC[row][locale]}</td>
-									<td {...stylex.attrs(styles.cell)}>{item.rows[row][locale]}</td>
-								</tr>
-							)}
-						</For>
-					</tbody>
-				</table>
-			</div>
+			<Table>
+				<thead>
+					<tr>
+						<HeadCell />
+						<HeadCell>hostc</HeadCell>
+						<HeadCell>{item.name}</HeadCell>
+					</tr>
+				</thead>
+				<tbody>
+					<For each={Object.keys(ROW_LABELS) as Row[]}>
+						{(row) => (
+							<tr>
+								<RowHead>{ROW_LABELS[row][locale]}</RowHead>
+								<Cell>{HOSTC[row][locale]}</Cell>
+								<Cell>{item.rows[row][locale]}</Cell>
+							</tr>
+						)}
+					</For>
+				</tbody>
+			</Table>
 			<Note>{copy.checked}</Note>
 			<Prose>
 				<H2>{copy.chooseUs}</H2>

@@ -11,7 +11,7 @@ export default function Document(props: ParentProps) {
 				<meta charset="utf-8" />
 				<meta name="viewport" content="width=device-width, initial-scale=1" />
 				<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-				<meta name="theme-color" content="#1c1c1f" media="(prefers-color-scheme: dark)" />
+				<meta name="theme-color" content="#161616" media="(prefers-color-scheme: dark)" />
 				<title>{site.name}</title>
 				<link rel="icon" href="/favicon.ico" sizes="32x32" />
 				<link rel="icon" href="/favicon.svg" type="image/svg+xml" />

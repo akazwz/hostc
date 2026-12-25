@@ -4,76 +4,96 @@ import * as stylex from "@stylexjs/stylex";
 import { For } from "solid-js";
 
 import { Command } from "../../components/Command.tsx";
+import { Demo } from "../../components/Demo.tsx";
 import { Head } from "../../components/Head.tsx";
 import { JsonLd } from "../../components/JsonLd.tsx";
-import { Terminal } from "../../components/Terminal.tsx";
 import { ALTERNATIVES } from "../../content/alternatives.ts";
 import { GUIDES } from "../../content/guides.ts";
 import { currentLocale, localized } from "../../i18n.ts";
 import { site } from "../../site.ts";
 import { base } from "../../ui/base.ts";
-import { PageList } from "../../ui/PageList.tsx";
-import { color, media, motion, text } from "../../ui/tokens.stylex.ts";
+import { color, line, media, motion, radius, space, text, tracking, weight } from "../../ui/tokens.stylex.ts";
 
 export const route = defineFileRoute("/:lang?", { matchFilters: { lang: ["zh"] } });
 
 const styles = stylex.create({
-	hero: { paddingBlock: { default: "88px 104px", [media.narrow]: "48px 72px" } },
+	// Sections fill the width and alternate between two tones, so no line is needed between them.
+	hero: {
+		paddingBlock: { default: `${space.block} ${space.section}`, [media.narrow]: `${space.lg} ${space.section}` },
+	},
+	section: { paddingBlock: space.section },
+	floor: { backgroundColor: color.floor },
 	headline: {
 		margin: 0,
-		fontSize: "clamp(46px, 10vw, 76px)",
-		fontWeight: 600,
-		lineHeight: 1.04,
-		letterSpacing: "-0.035em",
+		fontSize: text.headline,
+		fontWeight: weight.semibold,
+		lineHeight: line.headline,
+		letterSpacing: tracking.headline,
+		textWrap: "balance",
 	},
-	// The second half of the slogan recedes; color stays in the logo and the prompt.
-	headlineEnd: { color: color.muted },
 	lead: {
-		maxWidth: "30em",
-		marginBlock: "24px 36px",
+		maxWidth: "34em",
+		marginBlock: `${space.md} ${space.lg}`,
 		color: color.muted,
-		fontSize: { default: "19px", [media.narrow]: "17px" },
-		lineHeight: 1.5,
-		letterSpacing: "-0.005em",
+		fontSize: text.subtitle,
+		lineHeight: line.subtitle,
+		textWrap: "pretty",
 	},
-	note: { marginBlock: "12px 0", color: color.muted, fontSize: text.sm },
-	section: { paddingBlock: { default: "0 88px", [media.narrow]: "0 64px" } },
-	heading: {
-		marginBlock: "0 24px",
-		fontSize: text.heading,
-		fontWeight: 600,
-		lineHeight: 1.3,
-		letterSpacing: "-0.015em",
+	note: { marginBlock: `0 ${space.block}`, color: color.muted },
+	title: {
+		marginBlock: `0 ${space.block}`,
+		fontSize: text.title,
+		fontWeight: weight.semibold,
+		lineHeight: line.title,
+		letterSpacing: tracking.title,
 	},
 	grid: {
 		display: "grid",
-		gridTemplateColumns: { default: "repeat(2, minmax(0, 1fr))", [media.narrow]: "minmax(0, 1fr)" },
-		gap: { default: "32px 48px", [media.narrow]: "24px" },
+		gridTemplateColumns: { default: "repeat(3, minmax(0, 1fr))", [media.narrow]: "minmax(0, 1fr)" },
+		columnGap: space.lg,
+		rowGap: { default: space.block, [media.narrow]: space.lg },
 		margin: 0,
+		padding: 0,
+		listStyleType: "none",
 	},
-	term: { fontSize: text.md, fontWeight: 600, letterSpacing: "-0.005em" },
-	detail: { marginBlock: "6px 0", marginInline: 0, color: color.muted, fontSize: text.md, lineHeight: 1.55 },
-	chips: { display: "flex", flexWrap: "wrap", gap: "10px", margin: 0, padding: 0, listStyleType: "none" },
-	chip: {
+	halves: { gridTemplateColumns: { default: "repeat(2, minmax(0, 1fr))", [media.narrow]: "minmax(0, 1fr)" } },
+	cards: { gap: space.md },
+	name: { fontSize: text.subtitle, fontWeight: weight.semibold, lineHeight: line.subtitle },
+	detail: { margin: 0, marginBlockStart: space.xs, color: color.muted, textWrap: "pretty" },
+	card: {
 		display: "block",
-		paddingBlock: "7px",
-		paddingInline: "14px",
-		borderWidth: "1px",
-		borderStyle: "solid",
-		borderColor: { default: color.line, [media.hover]: { default: color.line, ":hover": color.muted } },
-		borderRadius: "999px",
+		height: "100%",
+		padding: { default: space.lg, [media.narrow]: space.md },
+		borderRadius: radius.frame,
+		backgroundColor: {
+			default: color.well,
+			":active": color.active,
+			[media.hover]: { default: color.well, ":hover": color.active, ":active": color.pressed },
+		},
 		color: color.ink,
-		fontSize: text.sm,
 		textDecorationLine: "none",
 		transitionDuration: motion.quick,
-		transitionProperty: "border-color",
+		transitionProperty: "background-color",
 	},
+	chips: { display: "flex", flexWrap: "wrap", gap: space.sm, margin: 0, padding: 0, listStyleType: "none" },
+	chip: { display: "flex", alignItems: "center" },
 });
+
+function Section(props: { title?: string; floor?: boolean; children: JSX.Element }) {
+	return (
+		<section {...stylex.attrs(styles.section, props.floor && styles.floor)}>
+			<div {...stylex.attrs(base.wide)}>
+				{props.title && <h2 {...stylex.attrs(styles.title)}>{props.title}</h2>}
+				{props.children}
+			</div>
+		</section>
+	);
+}
 
 function Feature(props: { title: string; children: JSX.Element }) {
 	return (
 		<div>
-			<dt {...stylex.attrs(styles.term)}>{props.title}</dt>
+			<dt {...stylex.attrs(styles.name)}>{props.title}</dt>
 			<dd {...stylex.attrs(styles.detail)}>{props.children}</dd>
 		</div>
 	);
@@ -82,7 +102,7 @@ function Feature(props: { title: string; children: JSX.Element }) {
 function Chip(props: { href: string; children: string }) {
 	return (
 		<li>
-			<a href={props.href} {...stylex.attrs(styles.chip, base.focusRing)}>
+			<a href={props.href} {...stylex.attrs(base.forcedEdge, base.capsule, base.soft, styles.chip, base.focusRing)}>
 				{props.children}
 			</a>
 		</li>
@@ -95,27 +115,38 @@ const COPY = {
 		socialTitle: "hostc · Localhost, anywhere",
 		description:
 			"One command gives your dev server a public HTTPS URL. WebSockets and hot reload work through it. Free, open source, no account.",
-		headline: ["Localhost,", "anywhere."],
-		lead: "One command turns the app running on your computer into a public link, and the page updates as you save. Free, open source, no account.",
+		headline: "Localhost, anywhere.",
+		lead: "A free, open source tunnel. One command turns the app running on your computer into a public link, and the page updates as you save.",
 		note: "Needs Node.js 22.1 or later.",
 		featuresTitle: "What it does",
 		features: [
 			[
 				"Updates as you save",
-				"Change your code and every open device refreshes by itself. WebSockets pass straight through, so hot reload works.",
+				"Save a file and every open device refreshes by itself, because WebSockets pass straight through.",
 			],
-			["No config changes", "Requests arrive addressed to localhost, so dev servers accept them as they are."],
-			["Everything gets through", "Pages, APIs, forms, Server-Sent Events, streaming responses and uploads."],
-			["The URL stays put", "After a network drop or a server restart, hostc reconnects and your link keeps working."],
-			["No warning page", "Visitors go straight to your app, with nothing to click through."],
+			[
+				"No config changes",
+				"Requests reach your dev server addressed to localhost, so Vite and Next.js accept them as they are.",
+			],
+			[
+				"Everything gets through",
+				"Pages, APIs, forms and uploads work, and so do streaming responses and Server-Sent Events.",
+			],
+			[
+				"The URL stays put",
+				"After a network drop or a server restart, hostc reconnects and the link you sent keeps working.",
+			],
+			["No warning page", "Visitors land straight on your app, with no notice to read and no button to click first."],
 			["Nothing to set up", "No sign-up, no auth token, no binary to download. Press Ctrl+C and the URL is gone."],
+		],
+		guides: [
+			"Stripe, GitHub and Slack can only call a public URL. Give them one that reaches your code.",
+			"Scan a QR code and open your site over HTTPS on a real device, on any network.",
+			"Send a link to your running dev server, and the other side sees each change as you save.",
 		],
 		guidesTitle: "Use it to",
 		compareTitle: "Coming from another tool?",
 		compareAll: "All comparisons",
-		codexTitle: "Codex from any browser · Experimental",
-		codexBody:
-			"Keep working with the Codex CLI on your computer from your phone. The private link can read any file and run any command as you, so keep it to yourself.",
 		safetyTitle: "The URL is public",
 		safetyBody: "Anyone who has it reaches your server. Share only what you mean to, never anything holding secrets.",
 		openTitle: "Free and open source",
@@ -132,23 +163,26 @@ const COPY = {
 		socialTitle: "hostc · localhost，随处可达",
 		description:
 			"一条命令给你的开发服务器一个公网 HTTPS 地址，支持 WebSocket 和热更新。免费、开源、不用注册的内网穿透工具。",
-		headline: ["localhost，", "随处可达。"],
-		lead: "一条命令，把你电脑上正在开发的网站变成公网链接，改完代码页面自动更新。免费开源的内网穿透工具，不用注册。",
+		headline: "localhost，随处可达。",
+		lead: "免费开源的内网穿透工具。一条命令，把你电脑上正在开发的网站变成公网链接，改完代码页面自动更新。",
 		note: "需要 Node.js 22.1 或更高版本。",
 		featuresTitle: "功能",
 		features: [
-			["保存后自动更新", "改完代码一保存，所有打开的设备都会自动刷新（也就是热更新）。"],
-			["不用改配置", "请求到达时的地址就是 localhost，开发服务直接接受。"],
-			["支持各种请求", "页面、接口、表单、Server-Sent Events、流式响应和上传。"],
+			["保存后自动更新", "代码一保存，所有打开着的设备都会自动刷新，热更新照常工作。"],
+			["不用改配置", "请求到达时的地址就是 localhost，Vite 和 Next.js 直接接受。"],
+			["各种请求都能过", "页面、接口、表单和上传都支持，流式响应和 Server-Sent Events 也可以。"],
 			["地址不会变", "断网或服务端重启后，hostc 会自己重连，发出去的链接继续有效。"],
-			["没有警告页", "访客直接看到你的应用，不用先点什么。"],
-			["不用配置", "不用注册，不用 token，不用下载二进制。按 Ctrl+C，地址就没了。"],
+			["没有警告页", "访客打开链接直接看到你的应用，不用先读提示、先点按钮。"],
+			["不用准备什么", "不用注册、不用 token、不用下载二进制，按 Ctrl+C 地址就没了。"],
+		],
+		guides: [
+			"Stripe、GitHub、Slack 只能调用公网地址，给它们一个直达你代码的。",
+			"扫一下二维码，就能在真机上打开网站，走 HTTPS，不限网络。",
+			"把正在跑的开发服务发给别人，你一保存，对方就能看到。",
 		],
 		guidesTitle: "适合用来",
 		compareTitle: "在用别的工具？",
 		compareAll: "全部对比",
-		codexTitle: "在任何浏览器里用 Codex · 实验性",
-		codexBody: "在手机上继续用你电脑上的 Codex CLI。私密链接能以你的身份读取任何文件、运行任何命令，请只留给自己。",
 		safetyTitle: "地址是公开的",
 		safetyBody: "拿到地址的人都能访问你的服务。只分享你打算公开的东西，不要暴露任何含有密钥的服务。",
 		openTitle: "免费、开源",
@@ -182,46 +216,44 @@ export default function Home() {
 					offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
 				}}
 			/>
-			<div {...stylex.attrs(styles.hero)}>
-				<h1 {...stylex.attrs(styles.headline)}>
-					{copy.headline[0]}
-					<br />
-					<span {...stylex.attrs(styles.headlineEnd)}>{copy.headline[1]}</span>
-				</h1>
+			<div {...stylex.attrs(base.wide, styles.hero)}>
+				<h1 {...stylex.attrs(styles.headline)}>{copy.headline}</h1>
 				<p {...stylex.attrs(styles.lead)}>{copy.lead}</p>
-				<Command>npx hostc@latest 3000</Command>
+				<Command primary>npx hostc@latest 3000</Command>
 				<p {...stylex.attrs(styles.note)}>{copy.note}</p>
-				<Terminal />
+				<Demo />
 			</div>
 
-			<section {...stylex.attrs(styles.section)}>
-				<h2 {...stylex.attrs(styles.heading)}>{copy.featuresTitle}</h2>
+			<Section title={copy.featuresTitle} floor>
 				<dl {...stylex.attrs(styles.grid)}>
 					<For each={copy.features}>{(feature) => <Feature title={feature[0] as string}>{feature[1]}</Feature>}</For>
 				</dl>
-			</section>
+			</Section>
 
-			<section {...stylex.attrs(styles.section)}>
-				<h2 {...stylex.attrs(styles.heading)}>{copy.guidesTitle}</h2>
-				<PageList
-					items={GUIDES.map((guide) => ({
-						href: to(guide.path),
-						title: guide[locale].title,
-						detail: guide[locale].description,
-					}))}
-				/>
-			</section>
+			<Section title={copy.guidesTitle}>
+				<ul {...stylex.attrs(styles.grid, styles.cards)}>
+					<For each={GUIDES}>
+						{(guide, index) => (
+							<li>
+								<a href={to(guide.path)} {...stylex.attrs(base.forcedEdge, styles.card, base.focusRing)}>
+									<div {...stylex.attrs(styles.name)}>{guide[locale].title}</div>
+									<p {...stylex.attrs(styles.detail)}>{copy.guides[index()]}</p>
+								</a>
+							</li>
+						)}
+					</For>
+				</ul>
+			</Section>
 
-			<section {...stylex.attrs(styles.section)}>
-				<h2 {...stylex.attrs(styles.heading)}>{copy.compareTitle}</h2>
+			<Section title={copy.compareTitle} floor>
 				<ul {...stylex.attrs(styles.chips)}>
 					<For each={ALTERNATIVES}>{(item) => <Chip href={to(`/alternatives/${item.slug}`)}>{item.name}</Chip>}</For>
 					<Chip href={to("/alternatives")}>{copy.compareAll}</Chip>
 				</ul>
-			</section>
+			</Section>
 
-			<section {...stylex.attrs(styles.section)}>
-				<dl {...stylex.attrs(styles.grid)}>
+			<Section>
+				<dl {...stylex.attrs(styles.grid, styles.halves)}>
 					<Feature title={copy.safetyTitle}>{copy.safetyBody}</Feature>
 					<Feature title={copy.openTitle}>
 						{copy.open[0]}
@@ -234,9 +266,8 @@ export default function Home() {
 						</a>
 						{copy.open[4]}
 					</Feature>
-					<Feature title={copy.codexTitle}>{copy.codexBody}</Feature>
 				</dl>
-			</section>
+			</Section>
 		</main>
 	);
 }

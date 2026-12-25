@@ -33,7 +33,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
 
 export function encodeText(value: string): Uint8Array<ArrayBuffer> {
-	return encoder.encode(value) as Uint8Array<ArrayBuffer>;
+	return encoder.encode(value);
 }
 
 export function decodeText(bytes: Uint8Array): string {

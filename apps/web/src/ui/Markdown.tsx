@@ -1,60 +1,46 @@
 import type { JSX } from "@solidjs/web";
 import * as stylex from "@stylexjs/stylex";
 import { marked, type Token, type Tokens } from "marked";
+import { For } from "solid-js";
 
 import { Command } from "../components/Command.tsx";
 import { base } from "./base.ts";
-import { color, font, text } from "./tokens.stylex.ts";
+import { Cell, HeadCell, Table } from "./Table.tsx";
+import { color, font, line, radius, space, text, tracking, weight } from "./tokens.stylex.ts";
 
 const styles = stylex.create({
-	body: { fontSize: text.lg, lineHeight: 1.7 },
 	h2: {
-		marginBlock: "44px 12px",
-		fontSize: "21px",
-		fontWeight: 600,
-		lineHeight: 1.3,
-		letterSpacing: "-0.015em",
+		marginBlock: `${space.block} ${space.sm}`,
+		fontSize: text.subtitle,
+		fontWeight: weight.semibold,
+		lineHeight: line.subtitle,
+		letterSpacing: tracking.title,
 	},
-	h3: { marginBlock: "28px 8px", fontSize: "17px", fontWeight: 600 },
-	p: { marginBlock: "0 16px" },
-	list: { marginBlock: "0 16px", paddingInlineStart: "22px" },
-	item: { paddingBlock: "3px" },
+	h3: { marginBlock: `${space.lg} ${space.xs}`, fontSize: text.body, fontWeight: weight.semibold },
+	p: { marginBlock: `0 ${space.md}` },
+	list: { marginBlock: `0 ${space.md}`, paddingInlineStart: space.lg },
+	item: { marginBlockEnd: space.sm },
 	code: {
-		paddingBlock: "1px",
-		paddingInline: "5px",
-		borderRadius: "4px",
-		backgroundColor: color.subtle,
+		paddingInline: space.xs,
+		borderRadius: radius.text,
+		backgroundColor: color.well,
 		fontFamily: font.mono,
-		fontSize: "0.92em",
+		fontSize: "0.88em",
 		overflowWrap: "anywhere",
 	},
 	pre: {
-		marginBlock: "0 16px",
-		paddingBlock: "14px",
-		paddingInline: "16px",
+		marginBlock: `0 ${space.md}`,
+		padding: space.md,
 		overflowX: "auto",
-		borderWidth: "1px",
-		borderStyle: "solid",
-		borderColor: color.line,
-		borderRadius: "10px",
-		backgroundColor: color.subtle,
+		borderRadius: radius.panel,
+		backgroundColor: color.well,
 		fontFamily: font.mono,
-		fontSize: text.sm,
-		lineHeight: 1.6,
+		fontSize: text.ui,
+		lineHeight: line.ui,
 		tabSize: 2,
 	},
-	tableBox: { marginBlockEnd: "16px", overflowX: "auto" },
-	table: { width: "100%", borderCollapse: "collapse", fontSize: text.md, lineHeight: 1.5 },
-	cell: {
-		paddingBlock: "12px",
-		paddingInline: "0 16px",
-		borderBottomWidth: "1px",
-		borderBottomStyle: "solid",
-		borderBottomColor: color.line,
-		textAlign: "start",
-		verticalAlign: "top",
-	},
-	head: { fontWeight: 600 },
+	// `pre` alone sets the font of what is in it.
+	plain: { fontFamily: "inherit" },
 });
 
 export function H2(props: { children: JSX.Element }) {
@@ -74,11 +60,7 @@ export function Item(props: { children: JSX.Element }) {
 }
 
 export function Prose(props: { children: JSX.Element; lang?: string }) {
-	return (
-		<div lang={props.lang} {...stylex.attrs(styles.body)}>
-			{props.children}
-		</div>
-	);
+	return <div lang={props.lang}>{props.children}</div>;
 }
 
 function inline(tokens: Token[] | undefined): JSX.Element {
@@ -139,34 +121,30 @@ function block(token: Token): JSX.Element {
 				return <Command>{code.text}</Command>;
 			}
 			return (
-				<pre {...stylex.attrs(styles.pre)}>
-					<code>{code.text}</code>
+				<pre {...stylex.attrs(base.forcedEdge, styles.pre)}>
+					<code {...stylex.attrs(styles.plain)}>{code.text}</code>
 				</pre>
 			);
 		}
 		case "table": {
 			const table = token as Tokens.Table;
 			return (
-				<div {...stylex.attrs(styles.tableBox)}>
-					<table {...stylex.attrs(styles.table)}>
-						<thead>
-							<tr>
-								{table.header.map((cell) => (
-									<th {...stylex.attrs(styles.cell, styles.head)}>{inline(cell.tokens)}</th>
-								))}
-							</tr>
-						</thead>
-						<tbody>
-							{table.rows.map((row) => (
+				<Table>
+					<thead>
+						<tr>
+							<For each={table.header}>{(cell) => <HeadCell>{inline(cell.tokens)}</HeadCell>}</For>
+						</tr>
+					</thead>
+					<tbody>
+						<For each={table.rows}>
+							{(row) => (
 								<tr>
-									{row.map((cell) => (
-										<td {...stylex.attrs(styles.cell)}>{inline(cell.tokens)}</td>
-									))}
+									<For each={row}>{(cell) => <Cell>{inline(cell.tokens)}</Cell>}</For>
 								</tr>
-							))}
-						</tbody>
-					</table>
-				</div>
+							)}
+						</For>
+					</tbody>
+				</Table>
 			);
 		}
 		case "space":

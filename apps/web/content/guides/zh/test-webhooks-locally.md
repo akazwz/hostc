@@ -11,7 +11,7 @@ description: 一条命令，在本地服务上接收 Stripe、GitHub、Slack 的
    npx hostc@latest 3000
    ```
 
-2. 把打印出来的地址加上你的路由，填到服务商的后台，例如 `https://k7m2xq9pa4dn.hostc.app/webhooks/stripe`。
+2. 把打印出来的地址加上你的路由，填到服务商的后台，例如 `https://k7m2xq9pa4dnw3hs.hostc.app/webhooks/stripe`。
 3. 触发一个事件。每个请求都会出现在终端里，带状态码和耗时。
 
 ## 需要知道的

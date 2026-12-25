@@ -15,7 +15,7 @@ A test can talk to the Worker as a client would, and reach inside the object whe
 ```ts
 import { env, evictDurableObject, runInDurableObject, SELF } from "cloudflare:test";
 
-const response = await SELF.fetch("https://k7m2xq9pa4dn.tunnel.test/");
+const response = await SELF.fetch("https://k7m2xq9pa4dnw3hs.tunnel.test/");
 
 const waiting = await runInDurableObject(
 	env.TUNNEL.getByName(id),

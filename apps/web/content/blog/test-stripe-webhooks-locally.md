@@ -44,14 +44,14 @@ app.listen(3000);
 npx hostc@latest 3000
 ```
 
-hostc prints a URL such as `https://k7m2xq9pa4dn.hostc.app`. No account is needed.
+hostc prints a URL such as `https://k7m2xq9pa4dnw3hs.hostc.app`. No account is needed.
 
 ## 3. Add the endpoint in Stripe
 
 In the Stripe Dashboard, add a webhook endpoint with your URL plus the route:
 
 ```text
-https://k7m2xq9pa4dn.hostc.app/webhooks/stripe
+https://k7m2xq9pa4dnw3hs.hostc.app/webhooks/stripe
 ```
 
 Reveal the endpoint's signing secret, which starts with `whsec_`, and start your server with it as `STRIPE_WEBHOOK_SECRET`.

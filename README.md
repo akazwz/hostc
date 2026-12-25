@@ -20,7 +20,7 @@ npx hostc@latest 3000
 ```
 
 ```text
-  https://k7m2xq9pa4dn.hostc.app  → http://localhost:3000
+  https://k7m2xq9pa4dnw3hs.hostc.app  → http://localhost:3000
 
   Anyone with this URL can reach your local server. Press Ctrl+C to stop.
 ```
@@ -58,7 +58,6 @@ other developers find it, and it's the best encouragement for the project.
 
 ```text
 hostc <target> [options]
-hostc codex [options]
 
   3000                     http://localhost:3000
   127.0.0.1:8080           http://127.0.0.1:8080
@@ -66,8 +65,6 @@ hostc codex [options]
 
   --server <url>   tunnel server (env HOSTC_SERVER)
   --qr             print a QR code of the public URL
-  --here           hostc codex: show only this directory (commands still reach
-                   the whole machine)
   -h, --help       show this help
   -v, --version    show the version
 ```
@@ -99,24 +96,6 @@ What visitors see when a request can't reach your app:
 | `502` Local server unavailable | The tunnel is up but your local server didn't answer | Check that it's running on the port you gave hostc |
 | `503` Tunnel busy              | Too many requests at once                            | Try again in a moment                              |
 | `504` Local server timed out   | No response started within 2 minutes                 | Check what your local server is stuck on           |
-
-## hostc codex (experimental)
-
-Use the Codex CLI on your machine from any browser, including your phone:
-
-```sh
-npx hostc@latest codex --qr
-```
-
-This is experimental, and it depends on a Codex protocol that is also marked experimental. Read this first:
-
-- **The link controls your machine.** Anyone who has it can read any file and run any command as
-  you. Treat it like a password: don't paste it into chats or show the QR code on a shared screen.
-- **Asking for approval doesn't protect you from a leaked link.** New threads ask before acting, but
-  whoever has the link can approve. `--here` shows only the current directory, and commands can
-  still reach the whole machine.
-- **The link lasts until you stop it.** The token is random, kept in memory, and replaced on every
-  start. Press Ctrl+C to end access; there is no other way to revoke it.
 
 hostc is open source, so you can also [host it yourself](#self-hosting) and use `--server`.
 

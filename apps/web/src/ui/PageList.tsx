@@ -3,44 +3,35 @@ import * as stylex from "@stylexjs/stylex";
 import { For } from "solid-js";
 
 import { base } from "./base.ts";
-import { color, text } from "./tokens.stylex.ts";
+import { color, line, media, radius, space, text, weight } from "./tokens.stylex.ts";
 
 const styles = stylex.create({
-	list: {
-		margin: 0,
-		padding: 0,
-		listStyleType: "none",
-		borderTopWidth: "1px",
-		borderTopStyle: "solid",
-		borderTopColor: color.line,
+	list: { display: "grid", gap: space.lg, margin: 0, padding: 0, listStyleType: "none" },
+	link: {
+		borderRadius: radius.text,
+		color: color.ink,
+		fontWeight: weight.semibold,
+		textDecorationLine: { default: "none", [media.hover]: { default: "none", ":hover": "underline" } },
+		textDecorationThickness: "from-font",
+		textUnderlineOffset: "0.22em",
 	},
-	item: {
-		display: "flex",
-		flexDirection: "column",
-		gap: "3px",
-		paddingBlock: "16px",
-		borderBottomWidth: "1px",
-		borderBottomStyle: "solid",
-		borderBottomColor: color.line,
-	},
-	title: { color: color.ink, fontSize: text.lg, fontWeight: 600, letterSpacing: "-0.005em" },
-	detail: { color: color.muted, fontSize: text.sm, lineHeight: 1.5 },
-	date: { color: color.muted, fontSize: text.xs },
+	detail: { margin: 0, color: color.muted },
+	date: { color: color.muted, fontSize: text.ui, lineHeight: line.ui },
 });
 
 export type PageListItem = { href: string; title: JSX.Element; detail: string; date?: string };
 
-/** A list of pages: each a title with a line about it. */
+/** A list of pages: each a title with a line about it. Space alone tells the rows apart. */
 export function PageList(props: { items: PageListItem[] }) {
 	return (
 		<ul {...stylex.attrs(styles.list)}>
 			<For each={props.items}>
 				{(item) => (
-					<li {...stylex.attrs(styles.item)}>
-						<a href={item.href} {...stylex.attrs(base.quietLink, styles.title, base.focusRing)}>
+					<li>
+						<a href={item.href} {...stylex.attrs(styles.link, base.focusRing)}>
 							{item.title}
 						</a>
-						<span {...stylex.attrs(styles.detail)}>{item.detail}</span>
+						<p {...stylex.attrs(styles.detail)}>{item.detail}</p>
 						{item.date && (
 							<time datetime={item.date} {...stylex.attrs(styles.date)}>
 								{item.date}

@@ -11,7 +11,7 @@ description: Receive Stripe, GitHub and Slack webhooks on your local server with
    npx hostc@latest 3000
    ```
 
-2. Add the printed URL plus your route to the provider, for example `https://k7m2xq9pa4dn.hostc.app/webhooks/stripe`.
+2. Add the printed URL plus your route to the provider, for example `https://k7m2xq9pa4dnw3hs.hostc.app/webhooks/stripe`.
 3. Trigger an event. Each request shows up in your terminal with its status and duration.
 
 ## Good to know

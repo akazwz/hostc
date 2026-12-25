@@ -3,32 +3,39 @@ import { Loading, type ParentProps } from "solid-js";
 
 import { SiteFooter } from "./components/SiteFooter.tsx";
 import { SiteHeader } from "./components/SiteHeader.tsx";
+import { currentPath } from "./i18n.ts";
 import { Router } from "./router.ts";
-import { color, font } from "./ui/tokens.stylex.ts";
+import { color, font, line, text } from "./ui/tokens.stylex.ts";
 
 import "./global.css";
 
 const styles = stylex.create({
 	site: {
+		display: "flex",
+		flexDirection: "column",
 		minHeight: "100dvh",
-		backgroundColor: color.bg,
+		backgroundColor: color.sheet,
 		color: color.ink,
 		fontFamily: font.body,
-		fontSize: "16px",
-		lineHeight: 1.6,
+		fontSize: text.body,
+		lineHeight: line.body,
+		overflowWrap: "break-word",
+		// Chinese and the Latin words next to it stand a little apart, where the browser knows how.
+		textAutospace: "normal",
 	},
-	// One column for the whole site.
-	column: { maxWidth: "760px", marginInline: "auto", paddingInline: "24px" },
+	content: { flexGrow: 1 },
 });
 
 function Shell(props: ParentProps) {
+	// The home page spreads; every other page is one column to read, header and footer included.
+	const wide = currentPath() === "/";
 	return (
 		<div {...stylex.attrs(styles.site)}>
-			<div {...stylex.attrs(styles.column)}>
-				<SiteHeader />
+			<SiteHeader wide={wide} />
+			<div {...stylex.attrs(styles.content)}>
 				<Loading>{props.children}</Loading>
-				<SiteFooter />
 			</div>
+			<SiteFooter wide={wide} />
 		</div>
 	);
 }
