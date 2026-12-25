@@ -5,7 +5,7 @@ import { For } from "solid-js";
 
 import { Command } from "../components/Command.tsx";
 import { base } from "./base.ts";
-import { Cell, HeadCell, Table } from "./Table.tsx";
+import { Cell, Table, TableRow } from "./Table.tsx";
 import { color, font, line, radius, space, text, tracking, weight } from "./tokens.stylex.ts";
 
 const styles = stylex.create({
@@ -151,21 +151,16 @@ function block(token: Token): JSX.Element {
 		case "table": {
 			const table = token as Tokens.Table;
 			return (
-				<Table>
-					<thead>
-						<tr>
-							<For each={table.header}>{(cell) => <HeadCell>{inline(cell.tokens)}</HeadCell>}</For>
-						</tr>
-					</thead>
-					<tbody>
-						<For each={table.rows}>
-							{(row) => (
-								<tr>
-									<For each={row}>{(cell) => <Cell>{inline(cell.tokens)}</Cell>}</For>
-								</tr>
-							)}
-						</For>
-					</tbody>
+				<Table columns={table.header.slice(1).map((cell) => inline(cell.tokens))}>
+					<For each={table.rows}>
+						{([name, ...cells]) => (
+							<TableRow name={name && inline(name.tokens)}>
+								<For each={cells}>
+									{(cell, index) => <Cell label={table.header[index() + 1]?.text ?? ""}>{inline(cell.tokens)}</Cell>}
+								</For>
+							</TableRow>
+						)}
+					</For>
 				</Table>
 			);
 		}

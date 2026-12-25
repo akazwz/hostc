@@ -10,7 +10,7 @@ import { base } from "../../../ui/base.ts";
 import { H2, Item, List, Prose } from "../../../ui/Markdown.tsx";
 import { Note } from "../../../ui/Note.tsx";
 import { Article, Page, PageHead } from "../../../ui/Page.tsx";
-import { Cell, HeadCell, RowHead, Table } from "../../../ui/Table.tsx";
+import { Cell, Table, TableRow } from "../../../ui/Table.tsx";
 
 export const route = defineFileRoute("/:lang?/alternatives/:slug", { matchFilters: { lang: ["zh"] } });
 
@@ -81,25 +81,17 @@ export default function Alternative() {
 					})),
 				}}
 			>
-				<Table>
-					<thead>
-						<tr>
-							<HeadCell />
-							<HeadCell>hostc</HeadCell>
-							<HeadCell>{item.name}</HeadCell>
-						</tr>
-					</thead>
-					<tbody>
-						<For each={Object.keys(ROW_LABELS) as Row[]}>
-							{(row) => (
-								<tr>
-									<RowHead>{ROW_LABELS[row][locale]}</RowHead>
-									<Cell>{HOSTC[row][locale]}</Cell>
-									<Cell muted>{item.rows[row][locale]}</Cell>
-								</tr>
-							)}
-						</For>
-					</tbody>
+				<Table columns={["hostc", item.name]}>
+					<For each={Object.keys(ROW_LABELS) as Row[]}>
+						{(row) => (
+							<TableRow name={ROW_LABELS[row][locale]}>
+								<Cell label="hostc">{HOSTC[row][locale]}</Cell>
+								<Cell label={item.name} muted>
+									{item.rows[row][locale]}
+								</Cell>
+							</TableRow>
+						)}
+					</For>
 				</Table>
 				<Note>{copy.checked}</Note>
 				<Prose>
