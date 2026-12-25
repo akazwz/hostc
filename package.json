@@ -12,7 +12,7 @@
 		"lint:design": "node scripts/check-design.mjs apps/web",
 		"fmt": "oxfmt",
 		"fmt:check": "oxfmt --check",
-		"check": "pnpm fmt:check && pnpm lint && pnpm lint:design && pnpm typecheck && pnpm test",
+		"check": "pnpm fmt:check && pnpm lint:design && pnpm typecheck && pnpm lint && pnpm test",
 		"deploy:server": "pnpm -F @hostc/server run deploy",
 		"deploy:web": "pnpm -F web run deploy"
 	},
