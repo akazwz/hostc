@@ -25,9 +25,10 @@ on any border or shadow. When a value is missing, change the tokens instead of m
 - Items side by side are about as long as each other: a short name and one sentence, 12 to 18 English
   words or 20 to 35 Chinese characters. Say a thing in one place only.
 - One `primary` button per page, and only the home page has one: copying the command.
-- `src/components/Everywhere.tsx` is the picture under the slogan: one site on a computer and on a phone, as one
-  `role="img"`. It shows the result, so no tunnel URL, terminal or labels in it. It doesn't move.
-- `src/components/Terminal.tsx` says what the CLI prints, line for line.
+- The home page explains itself in words and real output: the slogan, the command, three steps, and what the CLI
+  prints (`src/components/Terminal.tsx`, line for line). No invented websites, device mock-ups or before-and-after
+  code: visitors didn't know what they were looking at.
+- Nothing is cut off or scrolls sideways on a phone, code blocks aside. `src/ui/Table.tsx` turns each row into a list there.
 - Forced colors take fills away: anything told apart by its fill also gets `base.forcedEdge`.
 
 ## Rules

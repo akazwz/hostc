@@ -10,7 +10,6 @@ const styles = stylex.create({
 	ok: { color: color.added },
 	// Goes to the next line in one piece.
 	whole: { display: "inline-block" },
-	gone: { color: color.muted, textDecorationLine: "line-through" },
 });
 
 function Dim(props: { children: JSX.Element }) {
@@ -41,33 +40,7 @@ export function Terminal() {
 			<span {...stylex.attrs(styles.dim, styles.whole)}>→ http://localhost:3000</span>
 			{"\n\n"}
 			<Request time="10:42:07" method="GET" status="200" path="/" duration="12ms" />
-			<Request time="10:42:07" method="WS" status="101" path="/" />
-			<Request time="10:42:15" method="POST" status="200" path="/webhooks/stripe" duration="48ms" />
-		</pre>
-	);
-}
-
-/**
- * A line of a page being changed. The tags are strings of their own: Solid renders a template literal with a tag
- * in it as that tag.
- */
-export function Edit(props: { before: string; after: string }) {
-	return (
-		<pre {...stylex.attrs(styles.code)}>
-			<Dim>{"index.html\n\n<main>\n"}</Dim>
-			{"  "}
-			<span {...stylex.attrs(styles.gone)}>
-				{"<h1>"}
-				{props.before}
-				{"</h1>"}
-			</span>
-			{"\n  "}
-			<span {...stylex.attrs(styles.url)}>
-				{"<h1>"}
-				{props.after}
-				{"</h1>"}
-			</span>
-			<Dim>{"\n</main>"}</Dim>
+			<Request time="10:42:15" method="POST" status="200" path="/login" duration="48ms" />
 		</pre>
 	);
 }
