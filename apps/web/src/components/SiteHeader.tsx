@@ -1,5 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
+import { For } from "solid-js";
 
+import { GUIDES } from "../content/guides.ts";
 import { currentLocale, currentPath, localized, UI } from "../i18n.ts";
 import { site } from "../site.ts";
 import { base } from "../ui/base.ts";
@@ -26,32 +28,53 @@ const styles = stylex.create({
 		color: color.muted,
 		whiteSpace: "nowrap",
 	},
+	// The part of the site the page is in.
+	current: { color: color.ink },
+	// Left out on a phone, where the footer has it.
+	roomy: { display: { default: "flex", [media.narrow]: "none" } },
 	icon: { justifyContent: "flex-end", minWidth: "1.5rem" },
 	mark: { width: "1.125rem", height: "1.125rem" },
 });
 
-export function SiteHeader(props: { wide: boolean }) {
+const SECTIONS = [
+	{ path: "/guides", label: "guides", roomy: false },
+	{ path: "/alternatives", label: "alternatives", roomy: true },
+	{ path: "/blog", label: "blog", roomy: false },
+	{ path: "/changelog", label: "changelog", roomy: true },
+] as const;
+
+export function SiteHeader() {
 	const locale = currentLocale();
 	const ui = UI[locale];
 	const other = locale === "en" ? "zh" : "en";
 	// The 404 page has no counterpart at its own address.
 	const path = currentPath();
 	const translation = localized(other, path === "/404" ? "/" : path);
+	// Guides keep the short addresses they have always had, outside /guides.
+	const section = GUIDES.some((guide) => guide.path === path) ? "/guides" : path;
 	const link = stylex.attrs(base.rowLink, base.focusRing);
 	return (
 		<header {...stylex.attrs(styles.header)}>
-			<div {...stylex.attrs(props.wide ? base.wide : base.reading, styles.inner)}>
+			<div {...stylex.attrs(base.frame, styles.inner)}>
 				<a href={localized(locale, "/")} {...stylex.attrs(base.rowLink, styles.brand, base.focusRing)}>
 					<img src="/favicon.svg" alt="" width="24" height="24" {...stylex.attrs(styles.logo)} />
 					hostc
 				</a>
 				<nav aria-label="Site" {...stylex.attrs(styles.nav)}>
-					<a href={localized(locale, "/alternatives")} {...link}>
-						{ui.alternatives}
-					</a>
-					<a href={localized(locale, "/blog")} {...link}>
-						{ui.blog}
-					</a>
+					<For each={SECTIONS}>
+						{(item) => {
+							const here = section === item.path || section.startsWith(`${item.path}/`);
+							return (
+								<a
+									href={localized(locale, item.path)}
+									aria-current={here ? "page" : undefined}
+									{...stylex.attrs(base.rowLink, here && styles.current, item.roomy && styles.roomy, base.focusRing)}
+								>
+									{ui[item.label]}
+								</a>
+							);
+						}}
+					</For>
 					<a href={translation} lang={other === "zh" ? "zh-CN" : "en"} aria-label={ui.otherLanguageLabel} {...link}>
 						{ui.otherLanguage}
 					</a>

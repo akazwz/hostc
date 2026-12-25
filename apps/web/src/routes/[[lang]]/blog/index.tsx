@@ -1,11 +1,10 @@
 import { defineFileRoute } from "@solidjs/router/fs";
+import { For } from "solid-js";
 
-import { Crumbs } from "../../../components/Crumbs.tsx";
 import { Head } from "../../../components/Head.tsx";
 import { posts } from "../../../content/blog.ts";
 import { currentLocale, localized } from "../../../i18n.ts";
-import { Lead, Page, PageTitle } from "../../../ui/Page.tsx";
-import { PageList } from "../../../ui/PageList.tsx";
+import { Page, PageHead, PageLink, Row, Rows } from "../../../ui/Page.tsx";
 
 export const route = defineFileRoute("/:lang?/blog", { matchFilters: { lang: ["zh"] } });
 
@@ -28,17 +27,16 @@ export default function Blog() {
 	return (
 		<Page>
 			<Head title={`${copy.title} · hostc`} description={copy.description} path="/blog" />
-			<Crumbs />
-			<PageTitle>{copy.title}</PageTitle>
-			<Lead>{copy.lead}</Lead>
-			<PageList
-				items={posts(locale).map((post) => ({
-					href: localized(locale, `/blog/${post.slug}`),
-					title: post.title,
-					detail: post.description,
-					date: post.date,
-				}))}
-			/>
+			<PageHead title={copy.title} lead={copy.lead} />
+			<Rows tight>
+				<For each={posts(locale)}>
+					{(post) => (
+						<Row label={<time datetime={post.date}>{post.date}</time>}>
+							<PageLink href={localized(locale, `/blog/${post.slug}`)} title={post.title} detail={post.description} />
+						</Row>
+					)}
+				</For>
+			</Rows>
 		</Page>
 	);
 }

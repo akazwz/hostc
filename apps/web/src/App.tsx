@@ -3,7 +3,6 @@ import { Loading, type ParentProps } from "solid-js";
 
 import { SiteFooter } from "./components/SiteFooter.tsx";
 import { SiteHeader } from "./components/SiteHeader.tsx";
-import { currentPath } from "./i18n.ts";
 import { Router } from "./router.ts";
 import { color, font, line, text } from "./ui/tokens.stylex.ts";
 
@@ -27,15 +26,13 @@ const styles = stylex.create({
 });
 
 function Shell(props: ParentProps) {
-	// The home page spreads; every other page is one column to read, header and footer included.
-	const wide = currentPath() === "/";
 	return (
 		<div {...stylex.attrs(styles.site)}>
-			<SiteHeader wide={wide} />
+			<SiteHeader />
 			<div {...stylex.attrs(styles.content)}>
 				<Loading>{props.children}</Loading>
 			</div>
-			<SiteFooter wide={wide} />
+			<SiteFooter />
 		</div>
 	);
 }

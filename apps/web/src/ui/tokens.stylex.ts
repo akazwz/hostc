@@ -38,6 +38,12 @@ export const color = stylex.defineVars({
 	hover: "light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.07))",
 	active: "light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.11))",
 	pressed: "light-dark(rgba(0, 0, 0, 0.13), rgba(255, 255, 255, 0.16))",
+	// Things drawn in the picture on the home page: the side in the light, the side in the shade, the inside.
+	object: "light-dark(#d2d2d2, #5c5c5c)",
+	objectShade: "light-dark(#bdbdbd, #494949)",
+	// A phone is black in the light and a lighter grey than what it lies over in the dark.
+	phone: "light-dark(#191919, #4a4a4a)",
+	objectInside: "light-dark(#a8a8a8, #333333)",
 	// A request that went through, in the green the command line prints it in: 7.4 / 10.1 on the sheet.
 	added: "light-dark(#28612b, #9ccf94)",
 });
@@ -107,24 +113,24 @@ export const radius = stylex.defineVars({
 	frame: "1.5rem",
 	control: `calc(${size.row} / 2)`,
 	box: `calc(${size.row} / 2 + ${space.inset})`,
-	round: "50%",
+	// A drawn phone, and its screen inside it: outer = inner + inset, like the rest.
+	phone: { default: "2rem", [media.narrow]: "1.5rem" },
+	screen: { default: "1.625rem", [media.narrow]: "1.125rem" },
 });
 
-// `reading` is a line of about 70 Latin or 40 Chinese characters: articles, and the header and footer around
-// them. `page` is the wider column of the home page. `gutter` is the least beside either.
+// One frame for every page, header and footer included, so that going from page to page moves nothing: `page`.
+// In it, `reading` is the column of an article, a line of about 70 Latin or 40 Chinese characters, and `rail`
+// the column beside it. `label` is a narrow column of dates or versions. `gutter` is the least beside the frame.
 export const frame = stylex.defineVars({
+	page: "64rem",
 	reading: "42.5rem",
-	page: "72rem",
+	rail: "15rem",
+	label: "9rem",
 	gutter: { default: "2rem", [media.narrow]: "1rem" },
 });
 
 export const motion = stylex.defineVars({
 	quick: { default: "110ms", [media.reducedMotion]: "0s" },
-	move: { default: "180ms", [media.reducedMotion]: "0s" },
-	// The demonstration plays once: the line is edited after the page has been looked at, and the pages that
-	// show it follow. Under reduced motion it is already done.
-	edit: { default: "1.8s", [media.reducedMotion]: "0s" },
-	arrive: { default: "2.3s", [media.reducedMotion]: "0s" },
 });
 
 export const layer = stylex.defineConsts({ cover: 1 });

@@ -2,15 +2,14 @@ import { defineFileRoute } from "@solidjs/router/fs";
 import * as stylex from "@stylexjs/stylex";
 import { For } from "solid-js";
 
-import { Command } from "../../../components/Command.tsx";
-import { Crumbs } from "../../../components/Crumbs.tsx";
 import { Head } from "../../../components/Head.tsx";
-import { RelatedLinks } from "../../../components/RelatedLinks.tsx";
+import { Try } from "../../../components/Try.tsx";
 import { ALTERNATIVES, CHECKED_ON, HOSTC, ROW_LABELS, type Row } from "../../../content/alternatives.ts";
 import { currentLocale, currentPath, localized, UI } from "../../../i18n.ts";
 import { base } from "../../../ui/base.ts";
 import { H2, Item, List, Prose } from "../../../ui/Markdown.tsx";
-import { Lead, Note, Page, PageTitle } from "../../../ui/Page.tsx";
+import { Note } from "../../../ui/Note.tsx";
+import { Article, Page, PageHead } from "../../../ui/Page.tsx";
 import { Cell, HeadCell, RowHead, Table } from "../../../ui/Table.tsx";
 
 export const route = defineFileRoute("/:lang?/alternatives/:slug", { matchFilters: { lang: ["zh"] } });
@@ -68,61 +67,65 @@ export default function Alternative() {
 				description={copy.description(item.name, item.summary[locale])}
 				path={`/alternatives/${item.slug}`}
 			/>
-			<Crumbs section={{ label: UI[locale].alternatives, path: "/alternatives" }} />
-			<PageTitle>{heading}</PageTitle>
-			<Lead>{item.lead[locale]}</Lead>
-			<Table>
-				<thead>
-					<tr>
-						<HeadCell />
-						<HeadCell>hostc</HeadCell>
-						<HeadCell>{item.name}</HeadCell>
-					</tr>
-				</thead>
-				<tbody>
-					<For each={Object.keys(ROW_LABELS) as Row[]}>
-						{(row) => (
-							<tr>
-								<RowHead>{ROW_LABELS[row][locale]}</RowHead>
-								<Cell>{HOSTC[row][locale]}</Cell>
-								<Cell>{item.rows[row][locale]}</Cell>
-							</tr>
-						)}
-					</For>
-				</tbody>
-			</Table>
-			<Note>{copy.checked}</Note>
-			<Prose>
-				<H2>{copy.chooseUs}</H2>
-				<List>
-					<For each={copy.chooseUsItems}>{(reason) => <Item>{reason}</Item>}</For>
-				</List>
-				<H2>{copy.chooseThem(item.name)}</H2>
-				<List>
-					<For each={item.chooseThem[locale]}>{(reason) => <Item>{reason}</Item>}</For>
-				</List>
-				<H2>{copy.tryIt}</H2>
-				<Command>npx hostc@latest 3000</Command>
-				<H2>{copy.sources}</H2>
-				<List>
-					<For each={item.sources}>
-						{(source) => (
-							<Item>
-								<a href={source.url} rel="nofollow" {...stylex.attrs(base.textLink, base.focusRing)}>
-									{source.label}
-								</a>
-							</Item>
-						)}
-					</For>
-				</List>
-			</Prose>
-			<RelatedLinks
-				title={copy.more}
-				links={ALTERNATIVES.filter((each) => each !== item).map((each) => ({
-					href: localized(locale, `/alternatives/${each.slug}`),
-					label: copy.vs(each.name),
-				}))}
+			<PageHead
+				parent={{ label: UI[locale].alternatives, path: "/alternatives" }}
+				title={heading}
+				lead={item.lead[locale]}
 			/>
+			<Article
+				related={{
+					title: copy.more,
+					links: ALTERNATIVES.filter((each) => each !== item).map((each) => ({
+						href: localized(locale, `/alternatives/${each.slug}`),
+						label: copy.vs(each.name),
+					})),
+				}}
+			>
+				<Table>
+					<thead>
+						<tr>
+							<HeadCell />
+							<HeadCell>hostc</HeadCell>
+							<HeadCell>{item.name}</HeadCell>
+						</tr>
+					</thead>
+					<tbody>
+						<For each={Object.keys(ROW_LABELS) as Row[]}>
+							{(row) => (
+								<tr>
+									<RowHead>{ROW_LABELS[row][locale]}</RowHead>
+									<Cell>{HOSTC[row][locale]}</Cell>
+									<Cell muted>{item.rows[row][locale]}</Cell>
+								</tr>
+							)}
+						</For>
+					</tbody>
+				</Table>
+				<Note>{copy.checked}</Note>
+				<Prose>
+					<H2>{copy.chooseUs}</H2>
+					<List>
+						<For each={copy.chooseUsItems}>{(reason) => <Item>{reason}</Item>}</For>
+					</List>
+					<H2>{copy.chooseThem(item.name)}</H2>
+					<List>
+						<For each={item.chooseThem[locale]}>{(reason) => <Item>{reason}</Item>}</For>
+					</List>
+					<H2>{copy.sources}</H2>
+					<List>
+						<For each={item.sources}>
+							{(source) => (
+								<Item>
+									<a href={source.url} rel="nofollow" {...stylex.attrs(base.textLink, base.focusRing)}>
+										{source.label}
+									</a>
+								</Item>
+							)}
+						</For>
+					</List>
+				</Prose>
+				<Try title={copy.tryIt} />
+			</Article>
 		</Page>
 	);
 }

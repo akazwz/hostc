@@ -3,7 +3,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Head } from "../components/Head.tsx";
 import { currentLocale, localized, UI } from "../i18n.ts";
 import { base } from "../ui/base.ts";
-import { Lead, Page, PageTitle } from "../ui/Page.tsx";
+import { Page, PageHead } from "../ui/Page.tsx";
 
 /**
  * Built as 404.html and zh/404.html. Cloudflare serves the nearest one with a 404 status for any
@@ -15,8 +15,7 @@ export default function NotFound() {
 	return (
 		<Page>
 			<Head title={`${ui.notFoundTitle} · hostc`} description={ui.notFoundBody} />
-			<PageTitle>{ui.notFoundTitle}</PageTitle>
-			<Lead>{ui.notFoundBody}</Lead>
+			<PageHead title={ui.notFoundTitle} lead={ui.notFoundBody} />
 			<p>
 				<a href={localized(locale, "/")} {...stylex.attrs(base.textLink, base.focusRing)}>
 					{ui.notFoundLink}

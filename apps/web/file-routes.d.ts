@@ -71,6 +71,12 @@ declare module "virtual:file-routes" {
       $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/[[lang]]/changelog"), Extract<"route", keyof typeof import("./src/routes/[[lang]]/changelog")>>>;
     },
     {
+      path: "/:lang?/guides";
+      page: true;
+      $component: FileRouteEagerRef<Pick<typeof import("./src/routes/[[lang]]/guides"), Extract<"default", keyof typeof import("./src/routes/[[lang]]/guides")>>>;
+      $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/[[lang]]/guides"), Extract<"route", keyof typeof import("./src/routes/[[lang]]/guides")>>>;
+    },
+    {
       path: "/:lang?/";
       page: true;
       $component: FileRouteEagerRef<Pick<typeof import("./src/routes/[[lang]]/index"), Extract<"default", keyof typeof import("./src/routes/[[lang]]/index")>>>;
@@ -121,6 +127,14 @@ declare module "virtual:file-routes" {
       page: true;
       $component: FileRouteEagerRef<Pick<typeof import("./src/routes/[[lang]]/blog/index"), Extract<"default", keyof typeof import("./src/routes/[[lang]]/blog/index")>>>;
       $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/[[lang]]/blog/index"), Extract<"route", keyof typeof import("./src/routes/[[lang]]/blog/index")>>>;
+      children?: undefined;
+    },
+    {
+      path: "/:lang?/guides";
+      id: "/:lang?/guides";
+      page: true;
+      $component: FileRouteEagerRef<Pick<typeof import("./src/routes/[[lang]]/guides"), Extract<"default", keyof typeof import("./src/routes/[[lang]]/guides")>>>;
+      $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/[[lang]]/guides"), Extract<"route", keyof typeof import("./src/routes/[[lang]]/guides")>>>;
       children?: undefined;
     },
     {

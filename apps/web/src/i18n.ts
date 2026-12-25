@@ -31,7 +31,6 @@ export function currentPath(): string {
 
 export const UI = {
 	en: {
-		forAgents: "For agents",
 		otherLanguage: "中文",
 		otherLanguageLabel: "Read this page in Chinese",
 		alternatives: "Alternatives",
@@ -40,15 +39,14 @@ export const UI = {
 		guides: "Guides",
 		product: "Product",
 		star: "Star on GitHub",
-		home: "Home",
 		copy: "Copy",
 		copied: "Copied",
+		onThisPage: "On this page",
 		notFoundTitle: "Page not found",
 		notFoundBody: "This page doesn't exist.",
 		notFoundLink: "Go to the home page",
 	},
 	zh: {
-		forAgents: "给 AI 助手",
 		otherLanguage: "English",
 		otherLanguageLabel: "Read this page in English",
 		alternatives: "替代方案",
@@ -57,9 +55,9 @@ export const UI = {
 		guides: "指南",
 		product: "产品",
 		star: "在 GitHub 上点 Star",
-		home: "首页",
 		copy: "复制",
 		copied: "已复制",
+		onThisPage: "本页内容",
 		notFoundTitle: "页面不存在",
 		notFoundBody: "这个页面不存在。",
 		notFoundLink: "回到首页",

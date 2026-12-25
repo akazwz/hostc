@@ -14,16 +14,20 @@ The look is the landing-page half of the owner's `client-template` design system
 main action in ink. Every value is in `src/ui/tokens.stylex.ts`; `pnpm lint:design` fails on a literal, and
 on any border or shadow. When a value is missing, change the tokens instead of making an exception.
 
-- No brand hue. The orange stays in the logo. Green marks a request that went through, in the demonstration only.
+- No brand hue. The orange stays in the logo. Green marks a request that went through, in the terminal on the home page only.
 - Surfaces are told apart by tone. Sections of the home page fill the width and alternate between `sheet`
   and `floor`; the footer is `floor`, so the last section is `sheet`. Tables and lists use space, not lines.
 - Five sizes of type, each meaning one thing (see `text`). Don't pick an in-between size.
-- The home page spreads in `frame.page`. Every other page is one column of `frame.reading`, header and footer included.
+- Every page, header and footer included, sits in the one frame `base.frame`, and its title starts at the frame's
+  left edge, so going from page to page moves nothing. Never give a page a width of its own: narrow what is inside.
+- Pages are built from `src/ui/Page.tsx`: `PageHead` for every title, `Article` for what is read (its sections and
+  related pages stand beside it), `Rows` for an index. The header marks the part of the site a page is in.
 - Items side by side are about as long as each other: a short name and one sentence, 12 to 18 English
   words or 20 to 35 Chinese characters. Say a thing in one place only.
 - One `primary` button per page, and only the home page has one: copying the command.
-- `src/components/Demo.tsx` draws what hostc does in HTML, as one `role="img"`. The terminal in it says what the
-  CLI prints, line for line. It plays once, moves nothing but opacity, and is already finished under reduced motion.
+- `src/components/Everywhere.tsx` is the picture under the slogan: one site on a computer and on a phone, as one
+  `role="img"`. It shows the result, so no tunnel URL, terminal or labels in it. It doesn't move.
+- `src/components/Terminal.tsx` says what the CLI prints, line for line.
 - Forced colors take fills away: anything told apart by its fill also gets `base.forcedEdge`.
 
 ## Rules

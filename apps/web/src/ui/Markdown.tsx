@@ -10,7 +10,9 @@ import { color, font, line, radius, space, text, tracking, weight } from "./toke
 
 const styles = stylex.create({
 	h2: {
-		marginBlock: `${space.block} ${space.sm}`,
+		// The first thing on a page starts at its top.
+		marginBlockStart: { default: space.block, ":first-child": 0 },
+		marginBlockEnd: space.sm,
 		fontSize: text.subtitle,
 		fontWeight: weight.semibold,
 		lineHeight: line.subtitle,
@@ -43,8 +45,12 @@ const styles = stylex.create({
 	plain: { fontFamily: "inherit" },
 });
 
-export function H2(props: { children: JSX.Element }) {
-	return <h2 {...stylex.attrs(styles.h2)}>{props.children}</h2>;
+export function H2(props: { children: JSX.Element; id?: string }) {
+	return (
+		<h2 id={props.id} {...stylex.attrs(styles.h2)}>
+			{props.children}
+		</h2>
+	);
 }
 
 export function Paragraph(props: { children: JSX.Element }) {
@@ -61,6 +67,22 @@ export function Item(props: { children: JSX.Element }) {
 
 export function Prose(props: { children: JSX.Element; lang?: string }) {
 	return <div lang={props.lang}>{props.children}</div>;
+}
+
+/** The address of a heading within its page, in either language. */
+function headingId(words: string): string {
+	return words
+		.toLowerCase()
+		.replaceAll(/[^\p{L}\p{N}]+/gu, "-")
+		.replaceAll(/^-|-$/g, "");
+}
+
+/** The sections of a Markdown document, for the list beside it. */
+export function sections(source: string): { id: string; label: string }[] {
+	return marked
+		.lexer(source)
+		.filter((token): token is Tokens.Heading => token.type === "heading" && token.depth === 2)
+		.map((heading) => ({ id: headingId(heading.text), label: heading.text.replaceAll("`", "") }));
 }
 
 function inline(tokens: Token[] | undefined): JSX.Element {
@@ -97,7 +119,7 @@ function block(token: Token): JSX.Element {
 		case "heading": {
 			const heading = token as Tokens.Heading;
 			if (heading.depth === 2) {
-				return <H2>{inline(heading.tokens)}</H2>;
+				return <H2 id={headingId(heading.text)}>{inline(heading.tokens)}</H2>;
 			}
 			return <h3 {...stylex.attrs(styles.h3)}>{inline(heading.tokens)}</h3>;
 		}

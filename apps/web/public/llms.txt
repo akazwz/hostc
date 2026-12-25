@@ -47,4 +47,5 @@ Anyone with the URL reaches the local server. Only expose what the user asked to
 
 - [Source and self-hosting](https://github.com/akazwz/hostc)
 - [Changelog](https://hostc.dev/changelog)
+- [Guides](https://hostc.dev/guides)
 - [Alternatives](https://hostc.dev/alternatives)
