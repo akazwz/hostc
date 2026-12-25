@@ -38,14 +38,14 @@ function Column(props: { title: JSX.Element; label: string; children: JSX.Elemen
 	);
 }
 
-export function SiteFooter(props: { wide: boolean }) {
+export function SiteFooter() {
 	const locale = currentLocale();
 	const ui = UI[locale];
 	const to = (path: string) => localized(locale, path);
 	const link = stylex.attrs(base.rowLink, base.focusRing);
 	return (
 		<footer {...stylex.attrs(styles.footer)}>
-			<div {...stylex.attrs(props.wide ? base.wide : base.reading, styles.inner)}>
+			<div {...stylex.attrs(base.frame, styles.inner)}>
 				<div {...stylex.attrs(styles.columns)}>
 					<Column title={ui.product} label={ui.product}>
 						<a href={to("/blog")} {...link}>
@@ -61,7 +61,14 @@ export function SiteFooter(props: { wide: boolean }) {
 							{ui.star}
 						</a>
 					</Column>
-					<Column title={ui.guides} label={ui.guides}>
+					<Column
+						title={
+							<a href={to("/guides")} {...link}>
+								{ui.guides}
+							</a>
+						}
+						label={ui.guides}
+					>
 						<For each={GUIDES}>
 							{(guide) => (
 								<a href={to(guide.path)} {...link}>

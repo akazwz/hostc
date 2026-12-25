@@ -1,28 +1,15 @@
 import { defineFileRoute } from "@solidjs/router/fs";
-import * as stylex from "@stylexjs/stylex";
 
-import { Command } from "../../../components/Command.tsx";
-import { Crumbs } from "../../../components/Crumbs.tsx";
 import { Head } from "../../../components/Head.tsx";
 import { JsonLd } from "../../../components/JsonLd.tsx";
-import { RelatedLinks } from "../../../components/RelatedLinks.tsx";
+import { Try } from "../../../components/Try.tsx";
 import { posts } from "../../../content/blog.ts";
 import { currentLocale, currentPath, LANGUAGE_TAGS, localized, UI } from "../../../i18n.ts";
 import { site } from "../../../site.ts";
-import { Markdown } from "../../../ui/Markdown.tsx";
-import { Note, Page, PageTitle } from "../../../ui/Page.tsx";
-import { line, space, text, weight } from "../../../ui/tokens.stylex.ts";
+import { Markdown, sections } from "../../../ui/Markdown.tsx";
+import { Article, Page, PageHead } from "../../../ui/Page.tsx";
 
 export const route = defineFileRoute("/:lang?/blog/:slug", { matchFilters: { lang: ["zh"] } });
-
-const styles = stylex.create({
-	title: {
-		marginBlock: `${space.block} ${space.md}`,
-		fontSize: text.subtitle,
-		fontWeight: weight.semibold,
-		lineHeight: line.subtitle,
-	},
-});
 
 const TRY = {
 	en: "Give localhost a public URL, free and with no account",
@@ -51,23 +38,24 @@ export default function Post() {
 					author: { "@type": "Organization", name: site.name, url: site.origin },
 				}}
 			/>
-			<Crumbs section={{ label: UI[locale].blog, path: "/blog" }} />
-			<PageTitle>{post.title}</PageTitle>
-			<Note>
-				<time datetime={post.date}>{post.date}</time>
-			</Note>
-			<Markdown source={post.body} />
-			<section>
-				<h2 {...stylex.attrs(styles.title)}>{TRY[locale]}</h2>
-				<Command>npx hostc@latest 3000</Command>
-			</section>
-			<RelatedLinks
-				title={MORE[locale]}
-				links={all
-					.filter((each) => each !== post)
-					.slice(0, 5)
-					.map((each) => ({ href: localized(locale, `/blog/${each.slug}`), label: each.title }))}
+			<PageHead
+				parent={{ label: UI[locale].blog, path: "/blog" }}
+				title={post.title}
+				lead={<time datetime={post.date}>{post.date}</time>}
 			/>
+			<Article
+				sections={sections(post.body)}
+				related={{
+					title: MORE[locale],
+					links: all
+						.filter((each) => each !== post)
+						.slice(0, 5)
+						.map((each) => ({ href: localized(locale, `/blog/${each.slug}`), label: each.title })),
+				}}
+			>
+				<Markdown source={post.body} />
+				<Try title={TRY[locale]} />
+			</Article>
 		</Page>
 	);
 }

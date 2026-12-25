@@ -4,9 +4,11 @@ import * as stylex from "@stylexjs/stylex";
 import { For } from "solid-js";
 
 import { Command } from "../../components/Command.tsx";
-import { Demo } from "../../components/Demo.tsx";
+import { CompareTable } from "../../components/CompareTable.tsx";
+import { Everywhere } from "../../components/Everywhere.tsx";
 import { Head } from "../../components/Head.tsx";
 import { JsonLd } from "../../components/JsonLd.tsx";
+import { Edit, Terminal } from "../../components/Terminal.tsx";
 import { ALTERNATIVES } from "../../content/alternatives.ts";
 import { GUIDES } from "../../content/guides.ts";
 import { currentLocale, localized } from "../../i18n.ts";
@@ -51,14 +53,14 @@ const styles = stylex.create({
 		display: "grid",
 		gridTemplateColumns: { default: "repeat(3, minmax(0, 1fr))", [media.narrow]: "minmax(0, 1fr)" },
 		columnGap: space.lg,
-		rowGap: { default: space.block, [media.narrow]: space.lg },
+		rowGap: space.lg,
 		margin: 0,
 		padding: 0,
 		listStyleType: "none",
 	},
 	halves: { gridTemplateColumns: { default: "repeat(2, minmax(0, 1fr))", [media.narrow]: "minmax(0, 1fr)" } },
-	cards: { gap: space.md },
-	name: { fontSize: text.subtitle, fontWeight: weight.semibold, lineHeight: line.subtitle },
+	cards: { columnGap: space.md, rowGap: space.md },
+	name: { margin: 0, fontSize: text.subtitle, fontWeight: weight.semibold, lineHeight: line.subtitle },
 	detail: { margin: 0, marginBlockStart: space.xs, color: color.muted, textWrap: "pretty" },
 	card: {
 		display: "block",
@@ -75,14 +77,30 @@ const styles = stylex.create({
 		transitionDuration: motion.quick,
 		transitionProperty: "background-color",
 	},
-	chips: { display: "flex", flexWrap: "wrap", gap: space.sm, margin: 0, padding: 0, listStyleType: "none" },
-	chip: { display: "flex", alignItems: "center" },
+	pair: {
+		display: "grid",
+		gridTemplateColumns: { default: "repeat(2, minmax(0, 1fr))", [media.narrow]: "minmax(0, 1fr)" },
+		gap: space.md,
+		marginBlockEnd: space.lg,
+	},
+	// On the floor, a panel goes back to the sheet.
+	panel: {
+		display: "flex",
+		flexDirection: "column",
+		justifyContent: "space-between",
+		gap: space.lg,
+		padding: { default: space.lg, [media.narrow]: space.md },
+		borderRadius: radius.frame,
+		backgroundColor: color.sheet,
+	},
+	picture: { fontSize: text.ui, lineHeight: line.ui },
+	all: { display: "flex", alignItems: "center", width: "fit-content", marginBlockStart: space.md },
 });
 
 function Section(props: { title?: string; floor?: boolean; children: JSX.Element }) {
 	return (
 		<section {...stylex.attrs(styles.section, props.floor && styles.floor)}>
-			<div {...stylex.attrs(base.wide)}>
+			<div {...stylex.attrs(base.frame)}>
 				{props.title && <h2 {...stylex.attrs(styles.title)}>{props.title}</h2>}
 				{props.children}
 			</div>
@@ -99,13 +117,17 @@ function Feature(props: { title: string; children: JSX.Element }) {
 	);
 }
 
-function Chip(props: { href: string; children: string }) {
+function Panel(props: { title: string; detail: string; children: JSX.Element }) {
 	return (
-		<li>
-			<a href={props.href} {...stylex.attrs(base.forcedEdge, base.capsule, base.soft, styles.chip, base.focusRing)}>
+		<div {...stylex.attrs(base.forcedEdge, styles.panel)}>
+			<div aria-hidden="true" {...stylex.attrs(styles.picture)}>
 				{props.children}
-			</a>
-		</li>
+			</div>
+			<div>
+				<h3 {...stylex.attrs(styles.name)}>{props.title}</h3>
+				<p {...stylex.attrs(styles.detail)}>{props.detail}</p>
+			</div>
+		</div>
 	);
 }
 
@@ -119,11 +141,16 @@ const COPY = {
 		lead: "A free, open source tunnel. One command turns the app running on your computer into a public link, and the page updates as you save.",
 		note: "Needs Node.js 22.1 or later.",
 		featuresTitle: "What it does",
+		setup: [
+			"Nothing to set up",
+			"No sign-up, no auth token, no binary to download. Press Ctrl+C and the URL is gone.",
+		] as const,
+		update: [
+			"Updates as you save",
+			"Save a file and every open device refreshes by itself, because WebSockets pass straight through.",
+		] as const,
+		edit: ["Opening soon", "Now open"] as const,
 		features: [
-			[
-				"Updates as you save",
-				"Save a file and every open device refreshes by itself, because WebSockets pass straight through.",
-			],
 			[
 				"No config changes",
 				"Requests reach your dev server addressed to localhost, so Vite and Next.js accept them as they are.",
@@ -137,7 +164,6 @@ const COPY = {
 				"After a network drop or a server restart, hostc reconnects and the link you sent keeps working.",
 			],
 			["No warning page", "Visitors land straight on your app, with no notice to read and no button to click first."],
-			["Nothing to set up", "No sign-up, no auth token, no binary to download. Press Ctrl+C and the URL is gone."],
 		],
 		guides: [
 			"Stripe, GitHub and Slack can only call a public URL. Give them one that reaches your code.",
@@ -146,7 +172,7 @@ const COPY = {
 		],
 		guidesTitle: "Use it to",
 		compareTitle: "Coming from another tool?",
-		compareAll: "All comparisons",
+		compareAll: "Compare all six",
 		safetyTitle: "The URL is public",
 		safetyBody: "Anyone who has it reaches your server. Share only what you mean to, never anything holding secrets.",
 		openTitle: "Free and open source",
@@ -167,13 +193,14 @@ const COPY = {
 		lead: "免费开源的内网穿透工具。一条命令，把你电脑上正在开发的网站变成公网链接，改完代码页面自动更新。",
 		note: "需要 Node.js 22.1 或更高版本。",
 		featuresTitle: "功能",
+		setup: ["不用准备什么", "不用注册、不用 token、不用下载二进制，按 Ctrl+C 地址就没了。"] as const,
+		update: ["保存后自动更新", "代码一保存，所有打开着的设备都会自动刷新，热更新照常工作。"] as const,
+		edit: ["即将开业", "正式营业"] as const,
 		features: [
-			["保存后自动更新", "代码一保存，所有打开着的设备都会自动刷新，热更新照常工作。"],
 			["不用改配置", "请求到达时的地址就是 localhost，Vite 和 Next.js 直接接受。"],
 			["各种请求都能过", "页面、接口、表单和上传都支持，流式响应和 Server-Sent Events 也可以。"],
 			["地址不会变", "断网或服务端重启后，hostc 会自己重连，发出去的链接继续有效。"],
 			["没有警告页", "访客打开链接直接看到你的应用，不用先读提示、先点按钮。"],
-			["不用准备什么", "不用注册、不用 token、不用下载二进制，按 Ctrl+C 地址就没了。"],
 		],
 		guides: [
 			"Stripe、GitHub、Slack 只能调用公网地址，给它们一个直达你代码的。",
@@ -182,7 +209,7 @@ const COPY = {
 		],
 		guidesTitle: "适合用来",
 		compareTitle: "在用别的工具？",
-		compareAll: "全部对比",
+		compareAll: "看全部六个工具的对比",
 		safetyTitle: "地址是公开的",
 		safetyBody: "拿到地址的人都能访问你的服务。只分享你打算公开的东西，不要暴露任何含有密钥的服务。",
 		openTitle: "免费、开源",
@@ -216,16 +243,24 @@ export default function Home() {
 					offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
 				}}
 			/>
-			<div {...stylex.attrs(base.wide, styles.hero)}>
+			<div {...stylex.attrs(base.frame, styles.hero)}>
 				<h1 {...stylex.attrs(styles.headline)}>{copy.headline}</h1>
 				<p {...stylex.attrs(styles.lead)}>{copy.lead}</p>
 				<Command primary>npx hostc@latest 3000</Command>
 				<p {...stylex.attrs(styles.note)}>{copy.note}</p>
-				<Demo />
+				<Everywhere />
 			</div>
 
 			<Section title={copy.featuresTitle} floor>
-				<dl {...stylex.attrs(styles.grid)}>
+				<div {...stylex.attrs(styles.pair)}>
+					<Panel title={copy.setup[0]} detail={copy.setup[1]}>
+						<Terminal />
+					</Panel>
+					<Panel title={copy.update[0]} detail={copy.update[1]}>
+						<Edit before={copy.edit[0]} after={copy.edit[1]} />
+					</Panel>
+				</div>
+				<dl {...stylex.attrs(styles.grid, styles.halves)}>
 					<For each={copy.features}>{(feature) => <Feature title={feature[0] as string}>{feature[1]}</Feature>}</For>
 				</dl>
 			</Section>
@@ -246,10 +281,15 @@ export default function Home() {
 			</Section>
 
 			<Section title={copy.compareTitle} floor>
-				<ul {...stylex.attrs(styles.chips)}>
-					<For each={ALTERNATIVES}>{(item) => <Chip href={to(`/alternatives/${item.slug}`)}>{item.name}</Chip>}</For>
-					<Chip href={to("/alternatives")}>{copy.compareAll}</Chip>
-				</ul>
+				<div {...stylex.attrs(base.forcedEdge, styles.panel)}>
+					<CompareTable tools={ALTERNATIVES.slice(0, 3)} columns={["account", "url", "visitors"]} />
+				</div>
+				<a
+					href={to("/alternatives")}
+					{...stylex.attrs(base.forcedEdge, base.capsule, base.soft, styles.all, base.focusRing)}
+				>
+					{copy.compareAll}
+				</a>
 			</Section>
 
 			<Section>

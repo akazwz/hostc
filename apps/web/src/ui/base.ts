@@ -4,9 +4,8 @@ import { color, fill, frame, media, motion, radius, ring, size, space, text, wei
 
 /** Styles several components share. Like the tokens, this file defines the design, so `lint:design` skips it. */
 export const base = stylex.create({
-	// The column of the home page, and the narrower one of a page that is read.
-	wide: { boxSizing: "content-box", maxWidth: frame.page, marginInline: "auto", paddingInline: frame.gutter },
-	reading: { boxSizing: "content-box", maxWidth: frame.reading, marginInline: "auto", paddingInline: frame.gutter },
+	// The one frame of the site. Everything lines up with its edges.
+	frame: { boxSizing: "content-box", maxWidth: frame.page, marginInline: "auto", paddingInline: frame.gutter },
 	// A link in running words. There is no link color: it has the ink of the words around it, and its underline
 	// says what it is.
 	textLink: {
@@ -29,6 +28,9 @@ export const base = stylex.create({
 		textDecorationLine: "none",
 		transitionDuration: motion.quick,
 		transitionProperty: "color",
+		// Keeps names of two lines apart in a list.
+		boxSizing: "border-box",
+		paddingBlock: space.xs,
 	},
 	// A capsule to press. `soft` fits any surface; `primary` is the one main action of a page.
 	capsule: {
