@@ -1,0 +1,35 @@
+name: Bug / 问题反馈
+description: Something doesn't work / 有东西不正常
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please try `npx hostc@latest` first: older versions stop working when the protocol changes.
+        请先用 `npx hostc@latest` 试一次，协议升级后旧版会停用。
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect? / 发生了什么，你期望的是什么？
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Terminal output / 终端输出
+      description: From the command to the error. Remove the URL if the tunnel is still open. / 从命令到报错。隧道还开着的话请去掉网址。
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions / 版本
+      description: "`npx hostc@latest --version`, `node --version`, and your system / 以及操作系统"
+      placeholder: hostc 2.4.0, Node.js 22.23.4, macOS 27
+    validations:
+      required: true
+  - type: input
+    id: local
+    attributes:
+      label: Local server / 本地服务
+      placeholder: Vite, Next.js, …
