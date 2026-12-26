@@ -2,6 +2,8 @@ import type { TunnelLimits } from "./limits.ts";
 
 const RATE_WINDOW_MS = 10_000;
 
+type Rate = { windowStart: number; previous: number; current: number };
+
 const NOTHING = {
 	/** HTTP requests and WebSocket handshakes. Also the id of the newest stream. */
 	requests: 0,
@@ -46,8 +48,8 @@ export class Usage {
 	private readonly limits: TunnelLimits;
 	private stored: UsageCounters;
 	private attached: UsageCounters;
-	/** Public WebSocket messages in this 10 s window and the one before. */
-	private rate = { windowStart: 0, previous: 0, current: 0 };
+	/** Messages of each public WebSocket in this 10 s window and the one before. Forgotten in hibernation. */
+	private readonly rates = new Map<number, Rate>();
 
 	constructor(limits: TunnelLimits, stored?: Partial<UsageCounters>) {
 		this.limits = limits;
@@ -87,13 +89,38 @@ export class Usage {
 	}
 
 	addPublicMessage(bytes: number): void {
-		const { maxPublicWebSocketMessages, maxPublicWebSocketBytes, maxPublicWebSocketMessagesPer10s } = this.limits;
+		const { maxPublicWebSocketMessages, maxPublicWebSocketBytes } = this.limits;
 		this.addBytes(bytes);
 		this.add("publicWsMessages", 1, maxPublicWebSocketMessages, "Tunnel WebSocket message limit reached.");
 		this.add("publicWsBytes", bytes, maxPublicWebSocketBytes, "Tunnel WebSocket transfer limit reached.");
-		if (maxPublicWebSocketMessagesPer10s !== null && this.messageRate(Date.now()) > maxPublicWebSocketMessagesPer10s) {
-			throw new LimitReached("Tunnel WebSocket message rate limit exceeded.");
+	}
+
+	/**
+	 * Counts a message of one public WebSocket, in either direction, and says whether it sends too many. That costs
+	 * only the visitor their connection: a stranger must not be able to end the tunnel by flooding it.
+	 */
+	isFlooding(streamId: number, now = Date.now()): boolean {
+		const limit = this.limits.maxPublicWebSocketMessagesPer10s;
+		if (limit === null) {
+			return false;
 		}
+		let rate = this.rates.get(streamId);
+		if (!rate || now - rate.windowStart >= RATE_WINDOW_MS * 2) {
+			rate = { windowStart: now, previous: 0, current: 0 };
+			this.rates.set(streamId, rate);
+		} else if (now - rate.windowStart >= RATE_WINDOW_MS) {
+			rate.windowStart += RATE_WINDOW_MS;
+			rate.previous = rate.current;
+			rate.current = 0;
+		}
+		rate.current += 1;
+		const intoWindow = Math.min(Math.max(now - rate.windowStart, 0), RATE_WINDOW_MS);
+		return rate.previous * (1 - intoWindow / RATE_WINDOW_MS) + rate.current > limit;
+	}
+
+	/** The WebSocket has closed. */
+	forgetRate(streamId: number): void {
+		this.rates.delete(streamId);
 	}
 
 	/** The counters, if the client's attachment should have them now. */
@@ -119,24 +146,6 @@ export class Usage {
 		if (limit !== null && this.counters[key] > limit) {
 			throw new LimitReached(reason);
 		}
-	}
-
-	/** Counts a message and estimates how many came in the last 10 s. */
-	private messageRate(now: number): number {
-		const { rate } = this;
-		const elapsed = now - rate.windowStart;
-		if (elapsed >= RATE_WINDOW_MS * 2) {
-			this.rate = { windowStart: now, previous: 0, current: 1 };
-			return 1;
-		}
-		if (elapsed >= RATE_WINDOW_MS) {
-			rate.windowStart += RATE_WINDOW_MS;
-			rate.previous = rate.current;
-			rate.current = 0;
-		}
-		rate.current += 1;
-		const intoWindow = Math.min(Math.max(now - rate.windowStart, 0), RATE_WINDOW_MS);
-		return rate.previous * (1 - intoWindow / RATE_WINDOW_MS) + rate.current;
 	}
 }
 

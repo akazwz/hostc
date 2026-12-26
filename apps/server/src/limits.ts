@@ -28,7 +28,7 @@ export type TunnelLimits = {
 	maxPublicWebSocketMessages: number | null;
 	/** Total public WebSocket payload bytes (both directions) over the tunnel's lifetime. */
 	maxPublicWebSocketBytes: number | null;
-	/** Sustained public WebSocket message burst cap per 10-second sliding window (both directions). */
+	/** Messages of one public WebSocket per 10-second sliding window, both directions. More close that WebSocket. */
 	maxPublicWebSocketMessagesPer10s: number | null;
 };
 

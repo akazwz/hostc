@@ -121,7 +121,7 @@ describe("tunnel limits", () => {
 		expect(client.closed?.reason).toContain("WebSocket transfer limit");
 	});
 
-	it("terminates public WebSocket floods via the 10-second burst rate limiter without affecting HTTP", async () => {
+	it("closes a public WebSocket that floods the tunnel, and nothing else", async () => {
 		const { tunnel, client } = await openWithLimits({ maxPublicWebSocketMessagesPer10s: 3 });
 
 		// HTTP responses do not count toward the public WebSocket burst limit.
@@ -137,14 +137,21 @@ describe("tunnel limits", () => {
 		}
 		expect(client.closed).toBeNull();
 
-		// Bursting 4 public WS messages immediately breaches maxPublicWebSocketMessagesPer10s = 3.
-		const { ws } = await openPublicWs(tunnel, client, "/proxy");
-		for (let i = 0; i < 4; i += 1) {
+		const other = await openPublicWs(tunnel, client, "/other");
+		const { stream, ws } = await openPublicWs(tunnel, client, "/flood");
+		const closed = new Promise<number>((resolve) => ws.addEventListener("close", (event) => resolve(event.code)));
+		for (let i = 0; i < 10; i += 1) {
 			ws.send(`m${i}`);
 		}
-		await client.waitUntil(() => client.closed !== null);
-		expect(client.closed?.code).toBe(CLOSE_LIMIT_REACHED);
-		expect(client.closed?.reason).toContain("rate limit");
+		expect(await closed).toBe(1008);
+		const close = await client.nextOf("close");
+		expect(close.streamId).toBe(stream);
+		expect(close.value.code).toBe(1008);
+		expect(client.frames.filter(({ kind }) => kind.case === "text").length).toBe(3);
+
+		other.ws.send("still here");
+		await client.next((frame) => frame.streamId === other.stream && frame.kind.case === "text");
+		expect(client.closed).toBeNull();
 	});
 
 	it("terminates when total HTTP requests exceed maxRequests without jumping across hibernations", async () => {

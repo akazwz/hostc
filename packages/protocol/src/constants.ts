@@ -31,6 +31,9 @@ export const MAX_WEBSOCKET_MESSAGE_BYTES = 1024 * 1024 - 64;
 /** Largest packet, like any message on the connection. */
 export const MAX_PACKET_BYTES = 1024 * 1024;
 
+/** Most frames in a packet, because even an empty one costs the receiver something. */
+export const MAX_PACKET_FRAMES = 4096;
+
 /** A packet is sent once it holds this much. Large enough to be cheap, small enough not to keep other streams waiting. */
 export const PACKET_BYTES = 256 * 1024;
 

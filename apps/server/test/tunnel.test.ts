@@ -89,6 +89,17 @@ describe("public HTTP", () => {
 		expect((await pending).status).toBe(504);
 	});
 
+	it("closes the connection when the client grants more than a window may hold", async () => {
+		const tunnel = await createTunnel();
+		const client = await connect(tunnel);
+		const pending = SELF.fetch(publicUrl(tunnel), { method: "POST", body: "hello" });
+		const { streamId } = await client.nextOf("open");
+		client.send(streamId, { case: "window", value: { bytes: 0xffff_ffff } });
+		await client.waitUntil(() => client.closed !== null);
+		expect(client.closed?.code).toBe(CLOSE_PROTOCOL_ERROR);
+		expect((await pending).status).toBe(502);
+	});
+
 	it("needs no body for a HEAD, whatever the client says", async () => {
 		const tunnel = await createTunnel();
 		const client = await connect(tunnel);

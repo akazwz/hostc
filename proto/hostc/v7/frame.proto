@@ -18,7 +18,7 @@ syntax = "proto3";
 package hostc.v7;
 
 // What one side has to say at one moment, so that a small response is one message and not three. Each side may put as
-// many frames in a packet as it likes, up to 1 MiB in all. They mean the same as in packets of their own.
+// many frames in a packet as it likes, up to 4096 and 1 MiB in all. They mean the same as in packets of their own.
 message Packet {
   repeated Frame frames = 1;
 }
@@ -38,7 +38,7 @@ message Frame {
     Reset reset = 4;
 
     // HTTP only.
-    // A piece of a body, at most 64 KiB.
+    // A piece of a body, 1 byte to 64 KiB.
     bytes data = 5;
     // The body is complete.
     End end = 6;
@@ -115,7 +115,7 @@ message Reset {
 
 // A sender starts with 256 KiB for each direction of an HTTP stream and may never have more than it was granted on
 // its way. The receiver grants bytes back once they have gone on to the visitor or the local server, and
-// may grant several pieces at once.
+// may grant several pieces at once. A window never holds more than 4 MiB.
 message Window {
   // More than 0. Counts the bytes of data and nothing else.
   uint32 bytes = 1;

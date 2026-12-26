@@ -12,6 +12,8 @@
 - A request no longer fails with 502 when your local server closes an idle connection at the moment it is used.
 - Fixed: the body of a `DELETE`, `GET` or `OPTIONS` sent without a length could reach your local server as if it were a
   separate request.
+- Fixed: a visitor who sent messages very fast over one WebSocket could end the whole tunnel. Now only that WebSocket
+  closes.
 - Uploads may take longer than 2 minutes. The 2 minutes for an answer now start when the upload is through.
 - A slow upload no longer makes a healthy connection look dead.
 - Failed requests are printed with the reason, such as `connect ECONNREFUSED`.

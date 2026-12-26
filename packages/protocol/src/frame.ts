@@ -1,6 +1,6 @@
 import { create, fromBinary, type MessageInitShape, toBinary } from "@bufbuild/protobuf";
 
-import { MAX_PACKET_BYTES } from "./constants.ts";
+import { MAX_PACKET_BYTES, MAX_PACKET_FRAMES } from "./constants.ts";
 import { type Frame, PacketSchema, type FrameSchema, type Reset_Code } from "./gen/hostc/v7/frame_pb.js";
 
 /**
@@ -50,6 +50,9 @@ export function decodeFrames(bytes: Uint8Array): Frame[] {
 	} catch (error) {
 		throw new ProtocolError("malformed packet", { cause: error });
 	}
+	if (frames.length > MAX_PACKET_FRAMES) {
+		throw new ProtocolError("too many frames in a packet");
+	}
 	frames.forEach(check);
 	return frames;
 }
@@ -61,6 +64,9 @@ function check(frame: Frame): void {
 	const { kind } = frame;
 	if (kind.case === "open" && (!kind.value.method || !kind.value.path.startsWith("/"))) {
 		throw new ProtocolError("invalid open");
+	}
+	if (kind.case === "data" && kind.value.byteLength === 0) {
+		throw new ProtocolError("empty data");
 	}
 	if (kind.case === "window" && kind.value.bytes === 0) {
 		throw new ProtocolError("empty window");

@@ -28,7 +28,7 @@ export declare const file_hostc_v7_frame: GenFile;
 
 /**
  * What one side has to say at one moment, so that a small response is one message and not three. Each side may put as
- * many frames in a packet as it likes, up to 1 MiB in all. They mean the same as in packets of their own.
+ * many frames in a packet as it likes, up to 4096 and 1 MiB in all. They mean the same as in packets of their own.
  *
  * @generated from message hostc.v7.Packet
  */
@@ -89,7 +89,7 @@ export declare type Frame = Message<"hostc.v7.Frame"> & {
   } | {
     /**
      * HTTP only.
-     * A piece of a body, at most 64 KiB.
+     * A piece of a body, 1 byte to 64 KiB.
      *
      * @generated from field: bytes data = 5;
      */
@@ -370,7 +370,7 @@ export declare const Reset_CodeSchema: GenEnum<Reset_Code>;
 /**
  * A sender starts with 256 KiB for each direction of an HTTP stream and may never have more than it was granted on
  * its way. The receiver grants bytes back once they have gone on to the visitor or the local server, and
- * may grant several pieces at once.
+ * may grant several pieces at once. A window never holds more than 4 MiB.
  *
  * @generated from message hostc.v7.Window
  */

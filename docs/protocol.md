@@ -49,7 +49,7 @@ than 45 s as gone. These two are the only text messages; everything else is a bi
 
 ## Errors on the connection
 
-- A binary message that is not a valid `Packet` or is over 1 MiB, any text but the heartbeat, a kind that doesn't fit its
+- A binary message that is not a valid `Packet` or is too large, an empty `data`, a window over 4 MiB, any text but the heartbeat, a kind that doesn't fit its
   stream (`text` on an HTTP request), `open` from the client, or data beyond the window: the connection is closed with `1002` and the client reconnects.
 - A `head` that can't be passed on, such as status 600 or a header name with a space, fails only its stream.
 - A frame for a stream that has ended, or of a kind the receiver doesn't know, is ignored. New fields, and
@@ -93,7 +93,7 @@ handshake makes for itself (`Sec-WebSocket-*`). It should tell the local server 
 and `Origin`/`Referer` pointing at the public URL are rewritten to the local origin, so dev servers that validate them
 (Vite, Next.js) accept the request. `Location` headers pointing at the local server are rewritten to the public URL.
 
-The local server has 2 minutes to start its answer, counted from the last of the request body. A request body without a
+The local server has 2 minutes to start its answer, counted from the last 64 KiB of the request body or its end. A request body without a
 `Content-Length` must reach the local server as `Transfer-Encoding: chunked`, whatever the method: unframed, it would be
 read as the next request on that connection.
 

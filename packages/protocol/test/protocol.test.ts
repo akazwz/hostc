@@ -88,6 +88,10 @@ describe("frames", () => {
 		expect(() => decodeFrame(packet(0x08))).toThrow(ProtocolError);
 		// Text that is not UTF-8.
 		expect(() => decodeFrame(packet(0x08, 7, 0x42, 1, 0xff))).toThrow(ProtocolError);
+		expect(() => decodeFrame(encodeFrame(1, { case: "data", value: new Uint8Array() }))).toThrow(ProtocolError);
+		const end = { streamId: 1, kind: { case: "end" as const, value: {} } };
+		expect(decodeFrames(encodeFrames(Array.from({ length: 4096 }, () => end))).length).toBe(4096);
+		expect(() => decodeFrames(encodeFrames(Array.from({ length: 4097 }, () => end)))).toThrow(ProtocolError);
 		// No stream id.
 		expect(() => decodeFrame(packet(0x32, 0))).toThrow(ProtocolError);
 		expect(() => encodeFrame(0, { case: "end", value: {} })).toThrow(ProtocolError);

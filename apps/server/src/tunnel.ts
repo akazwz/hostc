@@ -318,6 +318,7 @@ export class Tunnel extends DurableObject<Env> {
 		safeClose(ws, code, reason);
 		const attachment = attachmentOf(ws);
 		if (attachment?.kind === "public") {
+			this.usage.forgetRate(attachment.stream);
 			this.sendFrame(attachment.stream, { case: "close", value: { code, reason } });
 			this.wakeWaiting();
 			return;
@@ -445,6 +446,10 @@ export class Tunnel extends DurableObject<Env> {
 				const visitor = this.publicSocket(id);
 				if (visitor?.readyState === WebSocket.OPEN) {
 					this.usage.addPublicMessage(messageBytes(kind.value));
+					if (this.usage.isFlooding(id)) {
+						this.closeFlooding(visitor, id);
+						return;
+					}
 					visitor.send(kind.value);
 				}
 				return;
@@ -462,6 +467,11 @@ export class Tunnel extends DurableObject<Env> {
 				this.closePublic(id, 1011, kind.value.reason);
 			}
 		}
+	}
+
+	private closeFlooding(ws: WebSocket, id: number): void {
+		safeClose(ws, 1008, "too many messages");
+		this.sendFrame(id, { case: "close", value: { code: 1008, reason: "too many messages" } });
 	}
 
 	private closePublic(id: number, code: number, reason: string): void {
@@ -754,6 +764,10 @@ export class Tunnel extends DurableObject<Env> {
 	}
 
 	private fromPublic(ws: WebSocket, id: number, message: string | ArrayBuffer): void {
+		if (ws.readyState !== WebSocket.OPEN) {
+			// We have closed it, and this was on its way.
+			return;
+		}
 		if (!this.client()) {
 			safeClose(ws, 1001, "tunnel disconnected");
 			return;
@@ -765,6 +779,10 @@ export class Tunnel extends DurableObject<Env> {
 			return;
 		}
 		this.usage.addPublicMessage(bytes);
+		if (this.usage.isFlooding(id)) {
+			this.closeFlooding(ws, id);
+			return;
+		}
 		this.sendFrame(
 			id,
 			typeof message === "string"

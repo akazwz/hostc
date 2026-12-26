@@ -5,6 +5,7 @@ import {
 	type Head,
 	isValidStatus,
 	MAX_CHUNK_BYTES,
+	MAX_STREAM_WINDOW_BYTES,
 	ProtocolError,
 	ResetCode,
 	resetKind,
@@ -46,6 +47,8 @@ export class HttpStream {
 	/** Runs from the request, or the last of its body, until the head. */
 	private responseTimer: ReturnType<typeof setTimeout>;
 	private lastProgress = Date.now();
+	/** Uploaded since `lastProgress`. */
+	private unmarkedBytes = 0;
 	private readonly method: string;
 	private readonly context: HttpStreamContext;
 	private readonly id: number;
@@ -105,6 +108,9 @@ export class HttpStream {
 				return this.receiveEnd();
 			case "window":
 				this.sendCredit += kind.value.bytes;
+				if (this.sendCredit > MAX_STREAM_WINDOW_BYTES) {
+					throw new ProtocolError("window too large");
+				}
 				this.wakeUpload?.();
 				return;
 			case "reset":
@@ -223,6 +229,12 @@ export class HttpStream {
 		}
 	};
 
+	/** Not for every byte: a trickle would hold one of the tunnel's few streams for as long as it likes. */
+	private markProgress(): void {
+		this.lastProgress = Date.now();
+		this.unmarkedBytes = 0;
+	}
+
 	/** A long upload is no reason to give up: most local servers answer only once they have all of it. */
 	private readonly checkProgress = (): void => {
 		const left = this.lastProgress + RESPONSE_TIMEOUT_MS - Date.now();
@@ -281,12 +293,16 @@ export class HttpStream {
 					return;
 				}
 				this.sendCredit -= value.byteLength;
-				this.lastProgress = Date.now();
+				this.unmarkedBytes += value.byteLength;
+				if (this.unmarkedBytes >= MAX_CHUNK_BYTES) {
+					this.markProgress();
+				}
 				this.context.send(this.id, { case: "data", value });
 				// The packet has its own copy of the bytes.
 				buffer = value.buffer;
 			}
 			this.uploading = false;
+			this.markProgress();
 			if (!this.done) {
 				this.context.send(this.id, { case: "end", value: {} });
 			}

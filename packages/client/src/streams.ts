@@ -303,7 +303,8 @@ class WebSocketStream implements Stream {
 		if (url.host !== target.host) {
 			throw new Error("request path escapes the target");
 		}
-		const requestHeaders: Record<string, string> = {};
+		// Without a prototype, or a header named "constructor" would find something there.
+		const requestHeaders: Record<string, string> = Object.create(null);
 		for (const [name, value] of toLocalRequestHeaders(fromFrameHeaders(this.open.headers), publicOrigin, target)) {
 			const lower = name.toLowerCase();
 			if (lower !== "host") {

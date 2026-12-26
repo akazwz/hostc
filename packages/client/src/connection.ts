@@ -8,6 +8,7 @@ import {
 	type FrameKind,
 	HEARTBEAT_INTERVAL_MS,
 	HEARTBEAT_TIMEOUT_MS,
+	MAX_PACKET_FRAMES,
 	type NewFrame,
 	PACKET_BYTES,
 	PING,
@@ -30,6 +31,9 @@ export type ConnectionOptions = {
 };
 
 export type CloseInfo = { code: number; reason: string };
+
+/** What a frame counts for besides its payload. Keeps a packet of small ones under MAX_PACKET_FRAMES. */
+const FRAME_BYTES = PACKET_BYTES / MAX_PACKET_FRAMES;
 
 /** A link slower than this may be taken for a dead one. */
 const SLOWEST_LINK_BYTES_PER_SECOND = 32 * 1024;
@@ -208,7 +212,7 @@ export class Connection {
 	 */
 	private send(streamId: number, kind: FrameKind, flushed?: () => void): void {
 		// Never 0, so that a message of the largest size always gets a packet of its own.
-		const bytes = 32 + payloadBytes(kind);
+		const bytes = FRAME_BYTES + payloadBytes(kind);
 		if (this.packetBytes + bytes > PACKET_BYTES) {
 			this.flush();
 		}
