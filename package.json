@@ -8,6 +8,7 @@
 		"typecheck": "pnpm -r typecheck",
 		"test": "pnpm -r test",
 		"test:e2e": "pnpm -F hostc test:e2e",
+		"test:e2e:gateway": "HOSTC_E2E_GATEWAY=1 pnpm test:e2e",
 		"gen": "buf generate",
 		"lint": "oxlint",
 		"lint:design": "node scripts/check-design.mjs apps/web",
@@ -16,6 +17,7 @@
 		"lint:proto": "buf lint && node scripts/check-proto.mjs",
 		"check": "pnpm fmt:check && pnpm lint:design && pnpm lint:proto && pnpm typecheck && pnpm lint && pnpm test",
 		"deploy:server": "pnpm -F @hostc/server run deploy",
+		"deploy:gateway": "pnpm -F @hostc/gateway run deploy",
 		"deploy:web": "pnpm -F web run deploy"
 	},
 	"devDependencies": {

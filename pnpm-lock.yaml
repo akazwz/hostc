@@ -238,6 +238,19 @@ importers:
         specifier: ^0.23.12
         version: 0.23.12(typescript@7.1.2)
 
+  apps/gateway:
+    dependencies:
+      '@hostc/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+    devDependencies:
+      cf:
+        specifier: 1.4.0
+        version: 1.4.0(@types/node@22.20.8)
+      wrangler:
+        specifier: ^4.177.0
+        version: 4.177.0(@types/node@22.20.8)(vitest@5.1.2(@types/node@22.20.8)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)))
+
   apps/server:
     dependencies:
       '@hostc/protocol':
@@ -1695,9 +1708,6 @@ packages:
 
   '@types/micromatch@4.0.10':
     resolution: {integrity: sha512-5jOhFDElqr4DKTrTEbnW8DZ4Hz5LRUEmyrGpCMrD/NphYv3nUnaF08xmSLx1rGGnyEs/kFnhiw6dCgcDqMr5PQ==}
-
-  '@types/node@22.20.7':
-    resolution: {integrity: sha512-F/Mcc4pD3YwXQCG50hb8BjB5RmrOere6hge7n2XHf0V8tpkZOVEjwYv9Ql7n0MpMn8Bv7+q12P9w6UHsBm0Sfw==}
 
   '@types/node@22.20.8':
     resolution: {integrity: sha512-HIbu2jGjtyPQptTmB/D/rtGXwdz5ZRxQ9AkMJCT/t7jNNg/+91X+pOBGV9/PC1Qt78QXrnptUfkssoDQyWgsAA==}
@@ -3665,10 +3675,6 @@ snapshots:
     dependencies:
       '@types/braces': 3.0.5
 
-  '@types/node@22.20.7':
-    dependencies:
-      undici-types: 6.21.0
-
   '@types/node@22.20.8':
     dependencies:
       undici-types: 6.21.0
@@ -3679,7 +3685,7 @@ snapshots:
 
   '@types/ws@8.5.10':
     dependencies:
-      '@types/node': 22.20.7
+      '@types/node': 22.20.8
 
   '@types/yargs-parser@21.0.3': {}
 

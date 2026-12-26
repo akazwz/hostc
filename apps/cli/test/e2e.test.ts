@@ -1,7 +1,7 @@
 /**
  * End to end: a real `cf dev` tunnel server, the built CLI, and a local origin server.
  * Run with `pnpm test:e2e` (builds the CLI first), or `pnpm test:package <tarball>` to run them
- * against a packed CLI.
+ * against a packed CLI. With HOSTC_E2E_GATEWAY=1 everything goes through apps/gateway, as on hostc.dev.
  */
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -15,12 +15,15 @@ import { WebSocket, WebSocketServer } from "ws";
 
 const CLI_DIR = path.resolve(import.meta.dirname, "..");
 const SERVER_DIR = path.resolve(CLI_DIR, "../server");
+const GATEWAY_DIR = path.resolve(CLI_DIR, "../gateway");
 const CLI_ENTRY = process.env.HOSTC_E2E_CLI;
+const THROUGH_GATEWAY = process.env.HOSTC_E2E_GATEWAY === "1";
 
 let originPort: number;
 let serverPort: number;
 let origin: http.Server;
 let tunnelServer: ChildProcess | null = null;
+let gateway: ChildProcess | null = null;
 let cli: Cli;
 
 const download = randomBytes(8 * 1024 * 1024);
@@ -32,6 +35,12 @@ beforeAll(async () => {
 	origin = await startOrigin();
 	originPort = (origin.address() as AddressInfo).port;
 	serverPort = await freePort();
+	if (THROUGH_GATEWAY) {
+		// `serverPort` is where clients and visitors go; the server itself listens elsewhere.
+		gateway = startWorker(GATEWAY_DIR, serverPort);
+		// Started at the same moment, both would pick the same port for the debugger. Any answer will do here.
+		await waitFor(() => fetch(`http://127.0.0.1:${serverPort}`).then(Boolean, () => false), 60_000);
+	}
 	await startServer();
 	cli = startCli(String(originPort));
 	await cli.waitFor(/https?:\/\/\S+/);
@@ -39,7 +48,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
 	cli?.process.kill("SIGKILL");
-	stopServer();
+	stop(tunnelServer);
+	stop(gateway);
 	await new Promise<void>((resolve) => origin?.close(() => resolve()));
 });
 
@@ -214,7 +224,7 @@ describe("lifecycle", () => {
 	it("keeps the same URL when the server restarts", async () => {
 		const url = cli.url();
 		const exited = new Promise((resolve) => tunnelServer?.once("exit", resolve));
-		stopServer();
+		stop(tunnelServer);
 		await exited;
 		await cli.waitFor(/Connection lost/);
 		await startServer();
@@ -291,13 +301,7 @@ function startCli(target: string): Cli {
 }
 
 async function startServer(): Promise<void> {
-	tunnelServer = spawn("pnpm", ["exec", "cf", "dev", "--port", String(serverPort)], {
-		cwd: SERVER_DIR,
-		env: { ...process.env, TUNNEL_DOMAIN: `localhost:${serverPort}` },
-		stdio: "ignore",
-		// Own process group, so stopping it also stops workerd.
-		detached: true,
-	});
+	tunnelServer = startWorker(SERVER_DIR, THROUGH_GATEWAY ? await freePort() : serverPort);
 	await waitFor(async () => {
 		try {
 			const response = await fetch(`http://127.0.0.1:${serverPort}/api/health`);
@@ -308,10 +312,20 @@ async function startServer(): Promise<void> {
 	}, 60_000);
 }
 
-function stopServer(): void {
-	if (tunnelServer?.pid) {
+function startWorker(cwd: string, port: number): ChildProcess {
+	return spawn("pnpm", ["exec", "cf", "dev", "--port", String(port)], {
+		cwd,
+		env: { ...process.env, TUNNEL_DOMAIN: `localhost:${serverPort}` },
+		stdio: "ignore",
+		// Own process group, so stopping it also stops workerd.
+		detached: true,
+	});
+}
+
+function stop(worker: ChildProcess | null): void {
+	if (worker?.pid) {
 		try {
-			process.kill(-tunnelServer.pid, "SIGTERM");
+			process.kill(-worker.pid, "SIGTERM");
 		} catch {
 			// Already gone.
 		}
