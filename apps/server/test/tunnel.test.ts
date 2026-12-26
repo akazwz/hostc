@@ -230,7 +230,7 @@ describe("public HTTP", () => {
 		const client = await connect(tunnel);
 
 		const pending = SELF.fetch(publicUrl(tunnel, "/hello?x=1"), {
-			headers: { "cf-connecting-ip": "1.2.3.4", cookie: "a=1", "x-custom": "yes" },
+			headers: { "cf-connecting-ip": "1.2.3.4", "x-forwarded-for": "6.6.6.6", cookie: "a=1", "x-custom": "yes" },
 		});
 		const open = await client.nextOf("open");
 		const request = open.value;
@@ -241,6 +241,8 @@ describe("public HTTP", () => {
 		expect(headers).toMatchObject({ cookie: "a=1", "x-custom": "yes" });
 		expect(headers).not.toHaveProperty("host");
 		expect(headers).not.toHaveProperty("cf-connecting-ip");
+		// Not what the visitor claims.
+		expect(headers["x-forwarded-for"]).toBe("1.2.3.4");
 
 		client.head(open.streamId, {
 			status: 201,

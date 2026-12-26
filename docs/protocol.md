@@ -90,7 +90,7 @@ are never delayed to fill one. A server may do the same, or send every frame by 
 
 The server drops hop-by-hop headers, `Host` and the headers of its own hosting, and leaves out the headers a WebSocket
 handshake makes for itself (`Sec-WebSocket-*`). It should tell the local server about the visitor with
-`X-Forwarded-For` and `X-Forwarded-Proto`. The client then makes the request look local: `Host` becomes the local host,
+`X-Forwarded-For` and `X-Forwarded-Proto`, in place of any the visitor sent. The client then makes the request look local: `Host` becomes the local host,
 and `Origin`/`Referer` pointing at the public URL are rewritten to the local origin, so dev servers that validate them
 (Vite, Next.js) accept the request. `Location` headers pointing at the local server are rewritten to the public URL.
 
