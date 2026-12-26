@@ -41,6 +41,12 @@ declare module "virtual:file-routes" {
       $$route?: undefined;
     },
     {
+      path: "/:lang?/abuse";
+      page: true;
+      $component: FileRouteEagerRef<Pick<typeof import("./src/routes/[[lang]]/abuse"), Extract<"default", keyof typeof import("./src/routes/[[lang]]/abuse")>>>;
+      $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/[[lang]]/abuse"), Extract<"route", keyof typeof import("./src/routes/[[lang]]/abuse")>>>;
+    },
+    {
       path: "/:lang?/alternatives/:slug";
       page: true;
       $component: FileRouteEagerRef<Pick<typeof import("./src/routes/[[lang]]/alternatives/[slug]"), Extract<"default", keyof typeof import("./src/routes/[[lang]]/alternatives/[slug]")>>>;
@@ -119,6 +125,14 @@ declare module "virtual:file-routes" {
       page: true;
       $component: FileRouteEagerRef<Pick<typeof import("./src/routes/[[lang]]/index"), Extract<"default", keyof typeof import("./src/routes/[[lang]]/index")>>>;
       $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/[[lang]]/index"), Extract<"route", keyof typeof import("./src/routes/[[lang]]/index")>>>;
+      children?: undefined;
+    },
+    {
+      path: "/:lang?/abuse";
+      id: "/:lang?/abuse";
+      page: true;
+      $component: FileRouteEagerRef<Pick<typeof import("./src/routes/[[lang]]/abuse"), Extract<"default", keyof typeof import("./src/routes/[[lang]]/abuse")>>>;
+      $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/[[lang]]/abuse"), Extract<"route", keyof typeof import("./src/routes/[[lang]]/abuse")>>>;
       children?: undefined;
     },
     {

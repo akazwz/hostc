@@ -1,8 +1,10 @@
 # Security
 
 Please report vulnerabilities privately with
-[Report a vulnerability](https://github.com/akazwz/hostc/security/advisories/new), not in a public issue. Say what an
+[Report a vulnerability](https://github.com/akazwz/hostc/security/advisories/new), or write to security@hostc.app, not in a public issue. Say what an
 attacker needs and what they get; steps to reproduce help most. 中文也可以。
+
+A `hostc.app` link used for phishing or malware? [Report abuse](https://hostc.dev/abuse).
 
 Only the newest CLI (`npx hostc@latest`) and the server on `main` get fixes.
 

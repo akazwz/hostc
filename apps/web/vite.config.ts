@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { cloudflare } from "@cloudflare/vite-plugin";
@@ -33,7 +33,10 @@ function staticOutput(): Plugin {
 				const output = resolve(builder.config.root, client.config.build.outDir);
 				const publicDir = resolve(builder.config.root, builder.config.publicDir);
 				rmSync(join(output, ".vite"), { recursive: true, force: true });
-				for (const file of readdirSync(publicDir)) {
+				for (const file of readdirSync(publicDir, { recursive: true, encoding: "utf8" })) {
+					if (statSync(join(publicDir, file)).isDirectory()) {
+						continue;
+					}
 					if (!readFileSync(join(output, file)).equals(readFileSync(join(publicDir, file)))) {
 						throw new Error(`The build changed public/${file}.`);
 					}
