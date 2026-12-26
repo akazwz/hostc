@@ -3,13 +3,14 @@
 | What                         | How it ships                                                 |
 | ---------------------------- | ------------------------------------------------------------ |
 | tunnel server `hostc-tunnel` | Cloudflare Workers Builds deploys it on every push to `main` |
+| gateway `hostc-gateway`      | Cloudflare Workers Builds deploys it on every push to `main` |
 | website `hostc-web`          | Cloudflare Workers Builds deploys it on every push to `main` |
 | CLI `hostc` on npm           | GitHub Actions → "Release CLI" (manual), trusted publishing  |
 
 Users run `npx hostc@latest`, so a published CLI reaches most of them immediately. Every API call
-carries `hostc-protocol: <PROTOCOL_VERSION>`; the server answers any other version (including CLIs
-from before protocol 5) with `426` and "Run `npx hostc@latest` to upgrade". There is no
-multi-version support, by design: hostc is free and may break older CLIs (see the README).
+carries `hostc-protocol: <PROTOCOL_VERSION>`, and the gateway passes it to the server of that version. A version that
+is no longer live gets `426` and "Run `npx hostc@latest` to upgrade". No server supports more than one version; how an
+old one stays live next to the new one is in [gateway.md](./gateway.md).
 
 ## One-time setup
 
@@ -19,19 +20,19 @@ Connect the repository `akazwz/hostc`, production branch `main`, and turn off bu
 non-production branches. The Worker name on the dashboard must equal `worker.name` in `cloudflare.config.ts`.
 
 Where things live: `hostc.dev` is the website (`hostc-web`), `hostc.dev/api/*` is the tunnel API
-(`hostc-tunnel`; the more specific route wins), `<id>.hostc.app` are the tunnels (`hostc-tunnel`),
-and the apex `hostc.app` redirects to `hostc.dev`.
+(the more specific route wins) and `<id>.hostc.app` are the tunnels. Both routes belong to `hostc-gateway`, which calls
+`hostc-tunnel`. The apex `hostc.app` redirects to `hostc.dev`.
 
 Mail to `abuse@` and `security@hostc.app` is forwarded by Cloudflare Email Routing (`cf email-routing`).
 `https://hostc.app/.well-known/security.txt` redirects to the one in `apps/web/public`; renew its `Expires` every year.
 
-| Setting           | `hostc-tunnel`                                                                            | `hostc-web`                                                     |
-| ----------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Root directory    | `apps/server`                                                                             | `apps/web`                                                      |
-| Build command     | `pnpm install --frozen-lockfile`                                                          | `pnpm install --frozen-lockfile`                                |
-| Deploy command    | `pnpm run deploy`                                                                         | `pnpm run deploy`                                               |
-| Build variables   | `NODE_VERSION=22` `PNPM_VERSION=12.30.1` `API_DOMAIN=hostc.dev` `TUNNEL_DOMAIN=hostc.app` | `NODE_VERSION=22` `PNPM_VERSION=12.30.1` `WEB_DOMAIN=hostc.dev` |
-| Build watch paths | `apps/server/*`, `packages/protocol/*`, `pnpm-lock.yaml`                                  | `apps/web/*`, `apps/cli/CHANGELOG.md`, `pnpm-lock.yaml`         |
+| Setting           | `hostc-gateway`                                                                           | `hostc-tunnel`                                           | `hostc-web`                                                     |
+| ----------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------- |
+| Root directory    | `apps/gateway`                                                                            | `apps/server`                                            | `apps/web`                                                      |
+| Build command     | `pnpm install --frozen-lockfile`                                                          | `pnpm install --frozen-lockfile`                         | `pnpm install --frozen-lockfile`                                |
+| Deploy command    | `pnpm run deploy`                                                                         | `pnpm run deploy`                                        | `pnpm run deploy`                                               |
+| Build variables   | `NODE_VERSION=22` `PNPM_VERSION=12.30.1` `API_DOMAIN=hostc.dev` `TUNNEL_DOMAIN=hostc.app` | the same and `NO_ROUTES=1`                               | `NODE_VERSION=22` `PNPM_VERSION=12.30.1` `WEB_DOMAIN=hostc.dev` |
+| Build watch paths | `apps/gateway/*`, `packages/protocol/*`, `pnpm-lock.yaml`                                 | `apps/server/*`, `packages/protocol/*`, `pnpm-lock.yaml` | `apps/web/*`, `apps/cli/CHANGELOG.md`, `pnpm-lock.yaml`         |
 
 Workers Builds defaults to an older pnpm and does not read `packageManager`, hence `PNPM_VERSION`.
 `NODE_VERSION=22` builds on the Node.js major that CI tests; the image's default Node.js can be older
