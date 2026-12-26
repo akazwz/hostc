@@ -37,3 +37,5 @@ jobs:
       # The end-to-end tests run against the packed CLI, installed the way npm users get it.
       - run: pnpm -F hostc pack --pack-destination "$RUNNER_TEMP"
       - run: pnpm -F hostc test:package "$RUNNER_TEMP"/hostc-*.tgz
+      # The same tests through the gateway, as on hostc.dev. Self-hosted servers have none.
+      - run: pnpm test:e2e:gateway

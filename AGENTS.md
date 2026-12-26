@@ -8,13 +8,14 @@ A tunnel that gives a local HTTP/WebSocket server a public URL. pnpm monorepo, N
 | `packages/protocol` | `@hostc/protocol` | their TypeScript (`src/gen`), constants. Platform neutral: no Node or Workers APIs |
 | `packages/client`   | `@hostc/client`   | Node.js client (internal for now; a public SDK will follow)                        |
 | `apps/server`       | `@hostc/server`   | Cloudflare Worker + Durable Object `Tunnel`                                        |
+| `apps/gateway`      | `@hostc/gateway`  | Worker in front of the servers, one per protocol version (`docs/gateway.md`)       |
 | `apps/cli`          | `hostc`           | the published CLI, bundled with tsdown                                             |
 | `apps/web`          | `web`             | hostc.dev: prerendered pages and llms.txt                                          |
 
 `proto/hostc/v7/frame.proto` and `docs/protocol.md` are the specification, for any server and client. After a change to
 the proto file run `pnpm gen` and commit what it writes. On an incompatible change bump `PROTOCOL_VERSION` and the
 package in `proto/` together; there is no backward compatibility.
-`docs/release.md` describes deploying and publishing, `docs/self-hosting.md` running your own server.
+`docs/release.md` describes deploying and publishing, `docs/gateway.md` running several protocol versions at once, `docs/self-hosting.md` running your own server.
 
 ## How changes ship
 
@@ -33,17 +34,18 @@ hostc is live: `hostc.dev` (site and API) and `*.hostc.app` (tunnels), used ever
 
 ## Commands (repository root)
 
-| Command              | What                                                          |
-| -------------------- | ------------------------------------------------------------- |
-| `pnpm dev`           | tunnel server on http://localhost:8787 (`cf dev`)             |
-| `pnpm build`         | build the CLI to `apps/cli/dist/hostc.mjs`                    |
-| `pnpm check`         | `fmt:check`, `lint:design`, `typecheck`, `lint`, `test`       |
-| `pnpm test:e2e`      | real `cf dev` + built CLI + local origin                      |
-| `pnpm fmt`           | format with oxfmt                                             |
-| `pnpm lint`          | lint with oxlint (`oxlint.config.ts`), with type information  |
-| `pnpm lint:design`   | fail on a design value written outside the site's tokens      |
-| `pnpm deploy:server` | deploy the tunnel server; needs `API_DOMAIN`, `TUNNEL_DOMAIN` |
-| `pnpm deploy:web`    | deploy hostc.dev; needs `WEB_DOMAIN`                          |
+| Command                 | What                                                          |
+| ----------------------- | ------------------------------------------------------------- |
+| `pnpm dev`              | tunnel server on http://localhost:8787 (`cf dev`)             |
+| `pnpm build`            | build the CLI to `apps/cli/dist/hostc.mjs`                    |
+| `pnpm check`            | `fmt:check`, `lint:design`, `typecheck`, `lint`, `test`       |
+| `pnpm test:e2e`         | real `cf dev` + built CLI + local origin                      |
+| `pnpm test:e2e:gateway` | the same, through `apps/gateway`                              |
+| `pnpm fmt`              | format with oxfmt                                             |
+| `pnpm lint`             | lint with oxlint (`oxlint.config.ts`), with type information  |
+| `pnpm lint:design`      | fail on a design value written outside the site's tokens      |
+| `pnpm deploy:server`    | deploy the tunnel server; needs `API_DOMAIN`, `TUNNEL_DOMAIN` |
+| `pnpm deploy:web`       | deploy hostc.dev; needs `WEB_DOMAIN`                          |
 
 Server tests run inside workerd via `@cloudflare/vitest-plugin`; `evictDurableObject(stub)`
 simulates hibernation.
@@ -82,6 +84,9 @@ simulates hibernation.
 - Hibernatable sockets are left in `CLOSING` in `webSocketClose`; call `ws.close()` there to finish
   the handshake.
 - `@cloudflare/vitest-pool-workers` is superseded by `@cloudflare/vitest-plugin`.
+- `cf deploy` refuses a route that belongs to another Worker, and leaves routes alone that the config no longer
+  names. To move one without downtime, change its `script` in place with the API (`docs/gateway.md`).
+- Two `cf dev` started at the same moment pick the same debugger port, and one exits. Start them one by one.
 - `cf dev` accepts only `--mode`, `--host` and `--port`; pass the rest through the environment.
   `--host` is not the listen address: it changes the host the Worker sees and drops the port from
   `request.url`, which breaks `connectUrl`. Local state goes to `.wrangler` beside the config. Wrangler stays installed as the

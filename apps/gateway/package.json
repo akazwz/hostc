@@ -1,0 +1,19 @@
+{
+	"name": "@hostc/gateway",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "cf dev",
+		"deploy": "cf deploy --mode production",
+		"types": "cf workers types",
+		"typecheck": "pnpm run types && tsc --noEmit",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@hostc/protocol": "workspace:*"
+	},
+	"devDependencies": {
+		"cf": "1.4.0",
+		"wrangler": "^4.177.0"
+	}
+}

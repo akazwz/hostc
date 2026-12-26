@@ -81,13 +81,11 @@ pnpm -F @hostc/server exec cf analytics-engine sql query --body "SELECT blob1 AS
 
 ## Protocol changes
 
-Bump `PROTOCOL_VERSION`, the CLI's `version` and `CHANGELOG.md` in one pull request, merge it (the server deploys),
-then run "Release CLI" right away.
-Between the two, CLIs see the upgrade prompt; that is expected. Never publish the CLI before the
-server is live: a new CLI against an old server fails with confusing errors.
+A new protocol version gets a Worker of its own behind the gateway, and the old one stays until nobody uses it:
+[gateway.md](./gateway.md) has the steps. Bump `PROTOCOL_VERSION`, the CLI's `version` and `CHANGELOG.md` together.
+Never publish the CLI before the gateway knows the new version: its users would be told to upgrade.
 
-Rolling the server back works only until the new CLI is published. After that the old server would turn away everyone
-who runs `npx hostc@latest`, so fix forward. Self-hosters have to update too: say so in the release notes.
+Self-hosters run a single version and have to update too: say so in the release notes.
 
 ## Domains and DNS
 

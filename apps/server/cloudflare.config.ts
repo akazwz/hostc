@@ -37,12 +37,15 @@ export default defineConfig(({ mode }) => {
 				}),
 			},
 			// Explicit zones are required by accounts with SSL for SaaS.
-			triggers: apiDomain
-				? [
-						triggers.fetch({ pattern: `${apiDomain}/api/*`, zone: env.API_ZONE ?? apiDomain }),
-						triggers.fetch({ pattern: `*.${tunnelDomain}/*`, zone: env.TUNNEL_ZONE ?? tunnelDomain }),
-					]
-				: [],
+			// NO_ROUTES is for a server behind apps/gateway: the routes are the gateway's, and cf refuses to deploy
+			// a route of another Worker.
+			triggers:
+				apiDomain && !env.NO_ROUTES
+					? [
+							triggers.fetch({ pattern: `${apiDomain}/api/*`, zone: env.API_ZONE ?? apiDomain }),
+							triggers.fetch({ pattern: `*.${tunnelDomain}/*`, zone: env.TUNNEL_ZONE ?? tunnelDomain }),
+						]
+					: [],
 			// Every switch is explicit: an omitted one falls back to Cloudflare's default (invocation logs on).
 			// Keep invocationLogs off so only explicit structured warning/error logs and uncaught errors are ingested.
 			observability: {
