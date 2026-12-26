@@ -54,7 +54,8 @@ export const FREE_LIMITS: TunnelLimits = {
 	maxBytes: null,
 	maxTotalFrames: 500_000,
 	maxPublicWebSockets: 16,
-	maxPublicWebSocketConnections: 300,
+	// A page of a development server opens one each time it loads, so this has to last for a day of work.
+	maxPublicWebSocketConnections: 2_000,
 	maxPublicWebSocketMessages: 50_000,
 	maxPublicWebSocketBytes: 1 * GIB,
 	maxPublicWebSocketMessagesPer10s: 2_000,

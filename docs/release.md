@@ -56,7 +56,7 @@ workflow `release.yml`. No npm token is stored in GitHub.
   5 minutes while waiting to hibernate), so hibernated tunnels keep their connections across routine
   deploys and active requests get time to finish; tunnels still active past the window reconnect and
   keep their URLs. Roll back from the dashboard (Deployments) or
-  `pnpm -F @hostc/server exec wrangler rollback --name hostc-tunnel`.
+  `pnpm -F @hostc/server exec wrangler rollback --name hostc-tunnel`, but not past a protocol change (see below).
 - **CLI**: bump `version` in `apps/cli/package.json` (and `CHANGELOG.md`), merge, then run
   "Release CLI" with dist-tag `latest`.
   The workflow packs the CLI, installs that tarball in an empty directory, runs the end-to-end
@@ -78,9 +78,13 @@ pnpm -F @hostc/server exec cf analytics-engine sql query --body "SELECT blob1 AS
 
 ## Protocol changes
 
-Bump `PROTOCOL_VERSION`, merge to `main` (the server deploys), then run "Release CLI" right away.
+Bump `PROTOCOL_VERSION`, the CLI's `version` and `CHANGELOG.md` in one pull request, merge it (the server deploys),
+then run "Release CLI" right away.
 Between the two, CLIs see the upgrade prompt; that is expected. Never publish the CLI before the
 server is live: a new CLI against an old server fails with confusing errors.
+
+Rolling the server back works only until the new CLI is published. After that the old server would turn away everyone
+who runs `npx hostc@latest`, so fix forward. Self-hosters have to update too: say so in the release notes.
 
 ## Domains and DNS
 

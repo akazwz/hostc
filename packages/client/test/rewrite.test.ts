@@ -1,11 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { fromRawHeaders, toLocalRequestHeaders, toPublicResponseHeaders } from "../src/rewrite.ts";
+import { frameBody, fromRawHeaders, toLocalRequestHeaders, toPublicResponseHeaders } from "../src/rewrite.ts";
 
 const target = new URL("http://localhost:3000");
 const publicOrigin = "https://abcdefghijkm.hostc.app";
 
 describe("header rewriting", () => {
+	it("says where a request body ends, and gives no length to a request without one", () => {
+		expect(frameBody([["a", "1"]], true)).toEqual([
+			["a", "1"],
+			["transfer-encoding", "chunked"],
+		]);
+		expect(frameBody([["Content-Length", "5"]], true)).toEqual([["Content-Length", "5"]]);
+		expect(frameBody([["content-length", "5"]], false)).toEqual([]);
+		expect(frameBody([["content-length", "0"]], false)).toEqual([["content-length", "0"]]);
+	});
+
 	it("makes requests look local", () => {
 		expect(
 			toLocalRequestHeaders(

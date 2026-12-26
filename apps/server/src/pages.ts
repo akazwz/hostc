@@ -39,6 +39,11 @@ export const pages = {
 		message:
 			"The tunnel is up, but the local server behind it did not answer. If it is yours, make sure it is running on the port you gave hostc.",
 	},
+	invalidResponse: {
+		status: 502,
+		title: "Local server sent an invalid response",
+		message: "The local server behind this link answered, but not with a response that can be passed on.",
+	},
 	timeout: {
 		status: 504,
 		title: "Local server timed out",

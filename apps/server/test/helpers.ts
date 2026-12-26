@@ -1,11 +1,10 @@
 import {
 	type CreateTunnelResponse,
-	decodeFrame,
+	decodeFrames,
 	encodeFrame,
-	encodeHead,
 	type Frame,
-	FrameType,
-	type HeadMessage,
+	type FrameKind,
+	type HeaderList,
 	PROTOCOL_HEADER,
 	PROTOCOL_VERSION,
 } from "@hostc/protocol";
@@ -44,6 +43,9 @@ export function publicUrl(tunnel: CreateTunnelResponse, path = "/"): string {
 	return tunnel.url.replace("http://", "https://") + path;
 }
 
+type Kind = Exclude<Frame["kind"], { case: undefined }>;
+type ValueOf<K extends Kind["case"]> = Extract<Kind, { case: K }>["value"];
+
 /** Plays the role of the hostc client over a real tunnel connection. */
 export class FakeClient {
 	readonly frames: Frame[] = [];
@@ -60,7 +62,7 @@ export class FakeClient {
 			if (typeof event.data === "string") {
 				this.texts.push(event.data);
 			} else {
-				this.frames.push(decodeFrame(new Uint8Array(event.data as ArrayBuffer)));
+				this.frames.push(...decodeFrames(new Uint8Array(event.data as ArrayBuffer)));
 			}
 			this.notify();
 		});
@@ -80,11 +82,17 @@ export class FakeClient {
 			}
 			if (Date.now() > deadline) {
 				throw new Error(
-					`timed out waiting for frame; have ${JSON.stringify(this.frames.map((f) => [f.type, f.stream]))}`,
+					`timed out waiting for frame; have ${JSON.stringify(this.frames.map((f) => [f.kind.case, f.streamId]))}`,
 				);
 			}
 			await this.wait(deadline - Date.now());
 		}
+	}
+
+	/** The first frame of one kind, waiting for it if needed. */
+	async nextOf<K extends Kind["case"]>(kind: K, timeoutMs?: number): Promise<{ streamId: number; value: ValueOf<K> }> {
+		const frame = await this.next((each) => each.kind.case === kind, timeoutMs);
+		return { streamId: frame.streamId, value: frame.kind.value as ValueOf<K> };
 	}
 
 	async waitUntil(check: () => boolean, timeoutMs = 2000): Promise<void> {
@@ -97,12 +105,22 @@ export class FakeClient {
 		}
 	}
 
-	send(type: FrameType, stream: number, payload?: Uint8Array): void {
-		this.ws.send(encodeFrame(type, stream, payload));
+	send(streamId: number, kind: FrameKind): void {
+		this.ws.send(encodeFrame(streamId, kind));
 	}
 
-	head(stream: number, head: Partial<HeadMessage> = {}): void {
-		this.send(FrameType.Head, stream, encodeHead({ status: 200, headers: [], body: true, ...head }));
+	head(
+		streamId: number,
+		head: { status?: number; headers?: HeaderList; hasBody?: boolean; websocketProtocol?: string } = {},
+	): void {
+		const { headers = [], ...rest } = head;
+		const value = {
+			status: 200,
+			hasBody: true,
+			...rest,
+			headers: headers.map(([name, text]) => ({ name, value: new TextEncoder().encode(text) })),
+		};
+		this.send(streamId, { case: "head", value });
 	}
 
 	private wait(ms: number): Promise<void> {

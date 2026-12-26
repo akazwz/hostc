@@ -15,9 +15,7 @@ function run(window: GrowingWindow, windows: number, elapsedMs: (size: number) =
 	const sizes: number[] = [];
 	for (let index = 0; index < windows; index += 1) {
 		now += elapsedMs(window.size);
-		const size = window.size;
-		const extra = window.delivered(size, idle, now);
-		sizes.push(size + extra);
+		sizes.push(window.delivered(window.size, idle, now));
 	}
 	return sizes;
 }
@@ -49,6 +47,22 @@ describe("GrowingWindow", () => {
 		const behind = new GrowingWindow(new WindowBudget());
 		run(behind, 10, () => 20, false);
 		expect(behind.size).toBe(STREAM_WINDOW_BYTES);
+	});
+
+	it("grants small pieces together, and never leaves the sender without room for a chunk", () => {
+		const window = new GrowingWindow(new WindowBudget());
+		const piece = 1000;
+		let credit = STREAM_WINDOW_BYTES;
+		let grants = 0;
+		// Behind, so the window doesn't widen.
+		for (let index = 0; index < 1000; index += 1) {
+			credit -= piece;
+			const grant = window.delivered(piece, false);
+			credit += grant;
+			grants += grant > 0 ? 1 : 0;
+			expect(credit).toBeGreaterThan(STREAM_WINDOW_BYTES - MAX_CHUNK_BYTES);
+		}
+		expect(grants).toBeLessThan(40);
 	});
 
 	it("shares the budget between streams and gets it back when they end", () => {
@@ -98,8 +112,7 @@ function pipeline(window: GrowingWindow, seconds: number): number {
 		}
 		if (queued > 0) {
 			queued -= 1;
-			const extra = window.delivered(piece, queued === 0, 1_000_000 + t);
-			grants.push({ at: t + rtt / 2, bytes: piece + extra });
+			grants.push({ at: t + rtt / 2, bytes: window.delivered(piece, queued === 0, 1_000_000 + t) });
 		}
 	}
 	return window.size;

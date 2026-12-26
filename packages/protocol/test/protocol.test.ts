@@ -1,89 +1,103 @@
 import { describe, expect, it } from "vitest";
 
 import {
-	decodeClose,
-	decodeFrame,
-	decodeHead,
-	decodeOpen,
-	decodeText,
-	decodeWindow,
-	encodeClose,
+	decodeFrames,
 	encodeFrame,
-	encodeHead,
-	encodeOpen,
-	encodeText,
-	encodeWindow,
-	FrameType,
+	encodeFrames,
+	type Frame,
 	isTunnelId,
+	isValidStatus,
 	parseSubprotocols,
-	responseHasBody,
 	ProtocolError,
+	responseHasBody,
 	sendableCloseCode,
 	sendableCloseReason,
 	stripHopByHop,
 	stripWebSocketHandshake,
 } from "../src/index.ts";
 
+function decodeFrame(bytes: Uint8Array): Frame {
+	const [frame, ...rest] = decodeFrames(bytes);
+	expect(rest).toEqual([]);
+	return frame as Frame;
+}
+
+/** A packet with one frame, given as the bytes of the frame. */
+const packet = (...frame: number[]) => new Uint8Array([0x0a, frame.length, ...frame]);
+
+/** The subprotocols a server reads from an open, or undefined when it doesn't ask for a WebSocket. */
+function websocketOf(websocket?: { protocols: string[] }): string[] | undefined {
+	const open = { method: "GET", path: "/", ...(websocket && { websocket }) };
+	const { kind } = decodeFrame(encodeFrame(1, { case: "open", value: open }));
+	return kind.case === "open" ? kind.value.websocket?.protocols : [];
+}
+
 describe("frames", () => {
-	it("round-trips type, stream id and payload", () => {
-		const payload = encodeText("hello");
-		const frame = decodeFrame(encodeFrame(FrameType.Data, 0xffff_fffe, payload));
-		expect(frame.type).toBe(FrameType.Data);
-		expect(frame.stream).toBe(0xffff_fffe);
-		expect(decodeText(frame.payload)).toBe("hello");
+	it("round-trips the stream id and what the frame says", () => {
+		const value = new TextEncoder().encode("hello");
+		const frame = decodeFrame(encodeFrame(0xffff_fffe, { case: "data", value }));
+		expect(frame.streamId).toBe(0xffff_fffe);
+		expect(frame.kind).toEqual({ case: "data", value });
+	});
+
+	it("keeps the order of the frames in a packet", () => {
+		const frames = decodeFrames(
+			encodeFrames([
+				{ streamId: 2, kind: { case: "head", value: { status: 200 } } },
+				{ streamId: 1, kind: { case: "end", value: {} } },
+				{ streamId: 2, kind: { case: "end", value: {} } },
+			]),
+		);
+		expect(frames.map(({ streamId, kind }) => [streamId, kind.case])).toEqual([
+			[2, "head"],
+			[1, "end"],
+			[2, "end"],
+		]);
+		expect(decodeFrames(new Uint8Array())).toEqual([]);
 	});
 
 	it("decodes frames that sit at an offset inside a larger buffer", () => {
-		const encoded = encodeFrame(FrameType.End, 7);
+		const encoded = encodeFrame(7, { case: "end", value: {} });
 		const padded = new Uint8Array(encoded.byteLength + 3);
 		padded.set(encoded, 3);
 		const frame = decodeFrame(padded.subarray(3));
-		expect(frame.stream).toBe(7);
-		expect(frame.payload.byteLength).toBe(0);
+		expect(frame.streamId).toBe(7);
+		expect(frame.kind.case).toBe("end");
+	});
+
+	it("keeps header bytes that are not UTF-8", () => {
+		const value = new Uint8Array([0x63, 0xe9, 0xff]);
+		const open = { method: "GET", path: "/", headers: [{ name: "x-name", value }] };
+		const { kind } = decodeFrame(encodeFrame(7, { case: "open", value: open }));
+		expect(kind.case === "open" && kind.value.headers[0]?.value).toEqual(value);
+	});
+
+	it("tells a WebSocket without subprotocols from a plain request", () => {
+		expect(websocketOf({ protocols: [] })).toEqual([]);
+		expect(websocketOf()).toBeUndefined();
+	});
+
+	it("reads a kind it doesn't know as none, so that kinds can be added", () => {
+		// Stream 7, then field 15 with an empty value.
+		const frame = decodeFrame(packet(0x08, 7, 0x7a, 0));
+		expect(frame.streamId).toBe(7);
+		expect(frame.kind.case).toBeUndefined();
 	});
 
 	it("rejects malformed frames", () => {
-		expect(() => decodeFrame(new Uint8Array(4))).toThrow(ProtocolError);
-		expect(() => decodeFrame(new Uint8Array([99, 0, 0, 0, 1]))).toThrow(ProtocolError);
-		expect(() => decodeFrame(new Uint8Array([FrameType.Data, 0, 0, 0, 0]))).toThrow(ProtocolError);
-		expect(() => encodeFrame(FrameType.Data, 0)).toThrow(ProtocolError);
-	});
-});
-
-describe("messages", () => {
-	it("round-trips OPEN", () => {
-		const open = {
-			method: "GET",
-			path: "/socket?x=1",
-			headers: [["cookie", "a=1"]] as [string, string][],
-			body: false,
-			websocket: ["chat"],
-		};
-		expect(decodeOpen(encodeOpen(open))).toEqual(open);
+		expect(() => decodeFrame(packet(0x08))).toThrow(ProtocolError);
+		// Text that is not UTF-8.
+		expect(() => decodeFrame(packet(0x08, 7, 0x42, 1, 0xff))).toThrow(ProtocolError);
+		// No stream id.
+		expect(() => decodeFrame(packet(0x32, 0))).toThrow(ProtocolError);
+		expect(() => encodeFrame(0, { case: "end", value: {} })).toThrow(ProtocolError);
+		expect(() => decodeFrame(encodeFrame(1, { case: "window", value: { bytes: 0 } }))).toThrow(ProtocolError);
+		const open = { method: "GET", path: "http://x" };
+		expect(() => decodeFrame(encodeFrame(1, { case: "open", value: open }))).toThrow(ProtocolError);
 	});
 
-	it("rejects OPEN with a non origin-form path", () => {
-		const bytes = encodeText(JSON.stringify({ method: "GET", path: "http://x", headers: [], body: false }));
-		expect(() => decodeOpen(bytes)).toThrow(ProtocolError);
-	});
-
-	it("round-trips HEAD and validates status", () => {
-		const head = { status: 101, headers: [], body: false, protocol: "chat" };
-		expect(decodeHead(encodeHead(head))).toEqual(head);
-		expect(() => decodeHead(encodeHead({ ...head, status: 42 }))).toThrow(ProtocolError);
-		expect(() => decodeHead(encodeText("[]"))).toThrow(ProtocolError);
-	});
-
-	it("round-trips close and window payloads", () => {
-		expect(decodeClose(encodeClose({ code: 4321, reason: "bye" }))).toEqual({ code: 4321, reason: "bye" });
-		expect(decodeClose(new Uint8Array(0))).toEqual({ code: 1005, reason: "" });
-		expect(decodeWindow(encodeWindow(65_536))).toBe(65_536);
-		expect(() => decodeWindow(encodeWindow(0))).toThrow(ProtocolError);
-		expect(() => decodeWindow(new Uint8Array(3))).toThrow(ProtocolError);
-	});
-
-	it("rejects invalid UTF-8", () => {
-		expect(() => decodeText(new Uint8Array([0xff]))).toThrow(ProtocolError);
+	it("knows the statuses a response can have", () => {
+		expect([99, 100, 599, 600].map(isValidStatus)).toEqual([false, true, true, false]);
 	});
 });
 

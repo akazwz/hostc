@@ -1,4 +1,4 @@
-import type { HeaderList } from "@hostc/protocol";
+import type { HeaderList, Open } from "@hostc/protocol";
 
 /**
  * Makes a public request look like it was made to the local server directly,
@@ -22,6 +22,22 @@ export function toLocalRequestHeaders(headers: HeaderList, publicOrigin: string,
 		result.push([name, value]);
 	}
 	return result;
+}
+
+/**
+ * Says where the body of a request ends. Node doesn't for a DELETE, GET or OPTIONS without a length, and the
+ * local server would then read the body as the next request on that connection.
+ */
+export function frameBody(headers: HeaderList, hasBody: boolean): HeaderList {
+	if (!hasBody) {
+		// A length without a body would make the local server wait for the next request as if it were the body.
+		return headers.filter((header) => !isLength(header) || header[1] === "0");
+	}
+	return headers.some(isLength) ? headers : [...headers, ["transfer-encoding", "chunked"]];
+}
+
+function isLength([name]: HeaderList[number]): boolean {
+	return name.toLowerCase() === "content-length";
 }
 
 /** Points redirects at the local server back at the public URL. */
@@ -67,4 +83,13 @@ export function fromRawHeaders(raw: string[]): HeaderList {
 
 export function toRawHeaders(headers: HeaderList): string[] {
 	return headers.flat();
+}
+
+/** Node keeps a header's bytes as one character each, whatever their encoding, so nothing is lost either way. */
+export function fromFrameHeaders(headers: Open["headers"]): HeaderList {
+	return headers.map(({ name, value }) => [name, Buffer.from(value).toString("latin1")]);
+}
+
+export function toFrameHeaders(headers: HeaderList): { name: string; value: Uint8Array<ArrayBuffer> }[] {
+	return headers.map(([name, value]) => ({ name, value: Buffer.from(value, "latin1") }));
 }

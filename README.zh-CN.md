@@ -25,7 +25,7 @@ npx hostc@latest 3000
   Anyone with this URL can reach your local server. Press Ctrl+C to stop.
 ```
 
-在任何设备上打开这个地址即可。每个请求到达时，终端里都会打印一行。需要 Node.js 22.1 或更高版本。
+在任何设备上打开这个地址即可。每个请求到达时，终端里都会打印一行。需要 Node.js 22.13 或更高版本。
 
 **这个地址是公开的：** 拿到它的人都能访问你的本地服务，只分享你打算公开的东西。
 
@@ -70,9 +70,11 @@ hostc <target> [options]
 
 ### 限制
 
-- 每个隧道最多同时处理 256 个请求和 WebSocket，多出的最多 1024 个排队等待空位，再多的返回 `503`。
+- 每个隧道最多同时处理 128 个请求和 WebSocket，其中 WebSocket 最多 16 个。多出的请求最多 256 个排队等待空位，再多的返回 `503`。
+- 每个隧道最长 12 小时，最多 100,000 个请求，WebSocket 最多 50,000 条消息或 1 GiB。用完后 hostc 会说明原因并退出，
+  重新运行就有新的 URL。每月能开多少隧道、HTTP 流量多少都没有限制。
 - WebSocket 单条消息最大 1 MiB。如果本地服务不再读取，积压超过 4 MiB 时这条连接也会被关闭。
-- 本地服务需要在 2 分钟内开始响应请求。
+- 本地服务收完整个请求后，需要在 2 分钟内开始响应。
 
 ### 始终使用 `@latest`
 
@@ -83,13 +85,16 @@ hostc <target> [options]
 
 请求到不了你的应用时，访客会看到这些错误：
 
-| 错误                           | 含义                         | 怎么办                          |
-| ------------------------------ | ---------------------------- | ------------------------------- |
-| `404` Tunnel not found         | 隧道已停止或已过期           | 重新运行 hostc，换一个新 URL    |
-| `502` Tunnel offline           | hostc 没连上，通常是正在重连 | 稍后再试；确认 hostc 还在运行   |
-| `502` Local server unavailable | 隧道正常，但本地服务没有响应 | 确认它运行在你给 hostc 的端口上 |
-| `503` Tunnel busy              | 同时进来的请求太多           | 稍后再试                        |
-| `504` Local server timed out   | 2 分钟内没有开始响应         | 查一下本地服务卡在哪里          |
+| 错误                                        | 含义                          | 怎么办                          |
+| ------------------------------------------- | ----------------------------- | ------------------------------- |
+| `404` Tunnel not found                      | 隧道已停止或已过期            | 重新运行 hostc，换一个新 URL    |
+| `502` Tunnel offline                        | hostc 没连上，通常是正在重连  | 稍后再试；确认 hostc 还在运行   |
+| `502` Local server unavailable              | 隧道正常，但本地服务没有响应  | 确认它运行在你给 hostc 的端口上 |
+| `502` Local server sent an invalid response | 本地服务返回的不是合法的 HTTP | 看 hostc 为这个请求打印的原因   |
+| `429` Tunnel limit reached                  | 隧道用完了某项[限制](#限制)   | 重新运行 hostc，换一个新 URL    |
+| `429` Too many WebSockets                   | 已经开了 16 个 WebSocket      | 关掉一些页面                    |
+| `503` Tunnel busy                           | 同时进来的请求太多            | 稍后再试                        |
+| `504` Local server timed out                | 2 分钟内没有开始响应          | 查一下本地服务卡在哪里          |
 
 hostc 是开源的，你也可以[自己部署](#自部署)，并使用 `--server`。
 

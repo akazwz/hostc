@@ -1,15 +1,8 @@
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 
-import {
-	decodeClose,
-	decodeFrame,
-	encodeFrame,
-	encodeOpen,
-	type Frame,
-	FrameType,
-	WindowBudget,
-} from "@hostc/protocol";
+import { create } from "@bufbuild/protobuf";
+import { decodeFrames, encodeFrame, type Frame, OpenSchema, WindowBudget } from "@hostc/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { type RawData, WebSocket, WebSocketServer } from "ws";
 
@@ -85,20 +78,14 @@ async function bridge(): Promise<Setup> {
 	const frames: Frame[] = [];
 	tunnel.on("message", (data, isBinary) => {
 		if (isBinary) {
-			frames.push(decodeFrame(toBytes(data)));
+			frames.push(...decodeFrames(toBytes(data)));
 		}
 	});
 
 	const opened = once(localServer.server, "connection") as Promise<[WebSocket]>;
-	tunnel.send(
-		encodeFrame(
-			FrameType.Open,
-			STREAM,
-			encodeOpen({ method: "GET", path: "/", headers: [], body: false, websocket: [] }),
-		),
-	);
+	tunnel.send(encodeFrame(STREAM, { case: "open", value: { method: "GET", path: "/", websocket: {} } }));
 	const [local] = await opened;
-	await until(() => frames.some((frame) => frame.type === FrameType.Head), "the WebSocket to be accepted");
+	await until(() => frames.some((frame) => frame.kind.case === "head"), "the WebSocket to be accepted");
 	return { connection, tunnel, local, frames };
 }
 
@@ -118,9 +105,9 @@ describe("WebSocket backpressure", () => {
 		expect(local.bufferedAmount).toBeGreaterThan((count * MESSAGE_BYTES) / 2);
 
 		tunnel.resume();
-		const data = () => frames.filter((frame) => frame.type === FrameType.Data);
+		const data = () => frames.flatMap(({ kind }) => (kind.case === "binary" ? [kind.value] : []));
 		await until(() => data().length === count, "every message to arrive");
-		expect(data().map((frame) => frame.payload[0])).toEqual(Array.from({ length: count }, (_, index) => index));
+		expect(data().map((bytes) => bytes[0])).toEqual(Array.from({ length: count }, (_, index) => index));
 	}, 30_000);
 
 	it("reads a paused local socket again only after all of its messages are written", async () => {
@@ -131,8 +118,8 @@ describe("WebSocket backpressure", () => {
 			{
 				target: new URL(`http://127.0.0.1:${port}`),
 				publicOrigin: "https://abcdefghijkm.hostc.test",
-				send: (type, _id, _payload, flushed) => {
-					if (type === FrameType.Data && flushed) {
+				send: (_id, kind, flushed) => {
+					if (kind.case === "binary" && flushed) {
 						flushes.push(flushed);
 					}
 				},
@@ -141,7 +128,7 @@ describe("WebSocket backpressure", () => {
 				windowBudget: new WindowBudget(),
 			},
 			STREAM,
-			{ method: "GET", path: "/", headers: [], body: false, websocket: [] },
+			create(OpenSchema, { method: "GET", path: "/", websocket: {} }),
 		);
 		stream.start();
 		cleanups.push(() => stream.abort());
@@ -171,17 +158,17 @@ describe("WebSocket backpressure", () => {
 		local.pause();
 
 		const payload = Buffer.alloc(MESSAGE_BYTES);
-		const end = () => frames.find((frame) => frame.type === FrameType.End);
+		const end = () => frames.flatMap(({ kind }) => (kind.case === "close" ? [kind.value] : []))[0];
 		let sent = 0;
 		while (!end() && sent < 400) {
-			tunnel.send(encodeFrame(FrameType.Data, STREAM, payload));
+			tunnel.send(encodeFrame(STREAM, { case: "binary", value: payload }));
 			sent++;
 			await new Promise((resolve) => setTimeout(resolve, 2));
 		}
 
 		const frame = end();
-		expect(frame, `no END after ${sent} messages`).toBeDefined();
-		expect(decodeClose((frame as Frame).payload).code).toBe(1013);
+		expect(frame, `no close after ${sent} messages`).toBeDefined();
+		expect(frame?.code).toBe(1013);
 		expect(tunnel.readyState).toBe(WebSocket.OPEN);
 		// The queue is only freed if the local socket goes away too.
 		local.resume();
@@ -198,10 +185,10 @@ describe("WebSocket backpressure", () => {
 		await new Promise((resolve) => setTimeout(resolve, 200));
 		const closed = once(local, "close");
 		const started = Date.now();
-		tunnel.send(encodeFrame(FrameType.End, STREAM, new Uint8Array([0x03, 0xe8])));
+		tunnel.send(encodeFrame(STREAM, { case: "close", value: { code: 1000 } }));
 		await closed;
 		// ws destroys a socket that never finishes the handshake after 30 seconds.
 		expect(Date.now() - started).toBeLessThan(10_000);
-		expect(frames.some((frame) => frame.type === FrameType.End)).toBe(false);
+		expect(frames.some((frame) => frame.kind.case === "close")).toBe(false);
 	}, 30_000);
 });

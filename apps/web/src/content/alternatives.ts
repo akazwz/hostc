@@ -35,8 +35,8 @@ export const HOSTC: Record<Row, Text> = {
 	visitors: { en: "Your app, with no page in front", zh: "直接是你的应用，没有中间页" },
 	traffic: { en: "HTTP, WebSocket, Server-Sent Events", zh: "HTTP、WebSocket、Server-Sent Events" },
 	limits: {
-		en: "256 requests at once, 1024 waiting, no monthly quota",
-		zh: "同时 256 个请求，1024 个排队，没有月度额度",
+		en: "128 requests at once, 12 hours per tunnel, no monthly quota",
+		zh: "同时 128 个请求，每条隧道 12 小时，没有月度额度",
 	},
 };
 

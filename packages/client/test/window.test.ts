@@ -1,10 +1,11 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 
+import { create } from "@bufbuild/protobuf";
 import {
-	decodeWindow,
-	FrameType,
+	EndSchema,
 	MAX_CHUNK_BYTES,
+	OpenSchema,
 	STREAM_WINDOW_BYTES,
 	WINDOW_BUDGET_BYTES,
 	WindowBudget,
@@ -36,11 +37,11 @@ describe("request body window", () => {
 					{
 						target: new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}`),
 						publicOrigin: "https://abcdefghijkm.hostc.test",
-						send: (type, _id, payload) => {
-							if (type !== FrameType.Window || !payload) {
+						send: (_id, kind) => {
+							if (kind.case !== "window") {
 								return;
 							}
-							const bytes = decodeWindow(payload);
+							const bytes = kind.value.bytes ?? 0;
 							largestGrant = Math.max(largestGrant, bytes);
 							// The grant reaches the server one 20 ms round trip later.
 							setTimeout(() => {
@@ -56,7 +57,7 @@ describe("request body window", () => {
 						windowBudget: budget,
 					},
 					1,
-					{ method: "POST", path: "/upload", headers: [], body: true },
+					create(OpenSchema, { method: "POST", path: "/upload", hasBody: true }),
 				);
 				stream.start();
 
@@ -70,9 +71,9 @@ describe("request body window", () => {
 							});
 						}
 						credit -= chunk.byteLength;
-						stream.receive({ type: FrameType.Data, stream: 1, payload: chunk });
+						stream.receive({ case: "data", value: chunk });
 					}
-					stream.receive({ type: FrameType.End, stream: 1, payload: new Uint8Array(0) });
+					stream.receive({ case: "end", value: create(EndSchema) });
 				})();
 			});
 

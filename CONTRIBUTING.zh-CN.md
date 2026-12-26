@@ -19,12 +19,13 @@ pnpm check      # 格式检查、lint、类型检查、单测和集成测试
 pnpm test:e2e   # cf dev + CLI + 本地源站的端到端测试
 ```
 
-| 路径                | 内容                                          |
-| ------------------- | --------------------------------------------- |
-| `packages/protocol` | 双方共用的帧格式、消息和常量                  |
-| `packages/client`   | Node.js 客户端：连接、stream、重连            |
-| `apps/server`       | Cloudflare Worker + Durable Object 隧道服务器 |
-| `apps/cli`          | `hostc` 命令                                  |
-| `apps/web`          | hostc.dev 官网和 llms.txt                     |
+| 路径                | 内容                                               |
+| ------------------- | -------------------------------------------------- |
+| `proto`             | 客户端和服务端之间的消息，用 Protocol Buffers 定义 |
+| `packages/protocol` | 由此生成的 TypeScript、工具函数和常量              |
+| `packages/client`   | Node.js 客户端：连接、stream、重连                 |
+| `apps/server`       | Cloudflare Worker + Durable Object 隧道服务器      |
+| `apps/cli`          | `hostc` 命令                                       |
+| `apps/web`          | hostc.dev 官网和 llms.txt                          |
 
-协议细节见 [docs/protocol.md](./docs/protocol.md)，部署和发版见 [docs/release.md](./docs/release.md)。
+协议细节见 [docs/protocol.md](./docs/protocol.md)，改了 `proto/` 之后运行 `pnpm gen` 并提交生成的代码。部署和发版见 [docs/release.md](./docs/release.md)。

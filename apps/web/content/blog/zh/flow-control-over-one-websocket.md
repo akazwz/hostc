@@ -8,19 +8,30 @@ hostc 所有请求都走一条 WebSocket，和 HTTP/2 一样要在一条连接�
 
 ## 帧格式
 
-每条消息是一个二进制帧：
+一个帧说明自己属于哪个流，并带着几种消息中的一种，用 Protocol Buffers 定义：
 
-```text
-u8 type | u32 streamId | payload
+```proto
+message Frame {
+  uint32 stream_id = 1;
+  oneof kind {
+    Open open = 2;
+    Head head = 3;
+    Reset reset = 4;
+    bytes data = 5;
+    End end = 6;
+    Window window = 7;
+    // WebSocket 另有 text、binary 和 close
+  }
+}
 ```
 
-一共七种类型：`OPEN`、`HEAD`、`DATA`、`TEXT`、`END`、`RESET` 和 `WINDOW`。WebSocket 保证消息有序可靠，所以不需要序列号和校验和。
+WebSocket 保证消息有序可靠，所以不需要序列号和校验和。
 
 ## 为什么 TCP 的流控不够
 
 接收方跟不上时，TCP 会让发送方慢下来，但它只看到一条连接。如果一个访客下载大文件读得很慢，hostc 还继续发，数据就会填满缓冲区，其他流都要排在后面。
 
-所以每个流都有自己的窗口。发送方在一个流上最多有 256 KiB 在途，下一跳取走数据后（访客的流读走了这块数据，或本地 socket 写完了），接收方用 `WINDOW` 把这些字节额度还回去。读得慢的流拿不到额度，只有它自己停下。
+所以每个流都有自己的窗口。发送方在一个流上最多有 256 KiB 在途，下一跳取走数据后（访客的流读走了这块数据，或本地 socket 写完了），接收方用 `window` 把这些字节额度还回去。读得慢的流拿不到额度，只有它自己停下。
 
 ## 窗口大小限制了速度
 

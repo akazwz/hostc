@@ -2,20 +2,17 @@ import http from "node:http";
 import https from "node:https";
 
 import {
-	decodeClose,
-	decodeWindow,
-	encodeClose,
-	encodeHead,
-	encodeText,
-	encodeWindow,
 	type Frame,
-	FrameType,
+	type FrameKind,
 	GrowingWindow,
 	type HeaderList,
+	isValidStatus,
 	MAX_CHUNK_BYTES,
 	MAX_WEBSOCKET_MESSAGE_BYTES,
-	type OpenMessage,
+	type Open,
 	ProtocolError,
+	ResetCode,
+	resetKind,
 	responseHasBody,
 	sendableCloseCode,
 	sendableCloseReason,
@@ -26,7 +23,15 @@ import {
 } from "@hostc/protocol";
 import { type RawData, WebSocket } from "ws";
 
-import { fromRawHeaders, toLocalRequestHeaders, toPublicResponseHeaders, toRawHeaders } from "./rewrite.ts";
+import {
+	frameBody,
+	fromFrameHeaders,
+	fromRawHeaders,
+	toFrameHeaders,
+	toLocalRequestHeaders,
+	toPublicResponseHeaders,
+	toRawHeaders,
+} from "./rewrite.ts";
 
 export type RequestLog = {
 	method: string;
@@ -34,6 +39,8 @@ export type RequestLog = {
 	status: number;
 	durationMs: number;
 	websocket: boolean;
+	/** Why the local server gave no answer that can be passed on. */
+	error?: string;
 };
 
 /** What a stream needs from its connection. */
@@ -41,7 +48,7 @@ export type StreamContext = {
 	target: URL;
 	publicOrigin: string;
 	/** Queues a frame for the tunnel; `flushed` runs once it is written. */
-	send: (type: FrameType, stream: number, payload?: Uint8Array, flushed?: () => void) => void;
+	send: (streamId: number, kind: FrameKind, flushed?: () => void) => void;
 	/** Reports a request once its response status is known. */
 	log: (entry: RequestLog) => void;
 	/** Forgets a stream that has ended. */
@@ -57,14 +64,23 @@ export type StreamContext = {
  */
 const MAX_LOCAL_QUEUE_BYTES = 4 * 1024 * 1024;
 
+/** Harmless to send twice, should the local server have seen the first one after all. */
+const RETRIED_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/** Node's default of 16 KiB is less than some development servers send. */
+const MAX_RESPONSE_HEADER_BYTES = 64 * 1024;
+
+/** Everything but the `open` that starts a stream. */
+export type ReceivedKind = Exclude<Frame["kind"], { case: "open" | undefined }>;
+
 export interface Stream {
 	start(): void;
-	receive(frame: Frame): void;
+	receive(kind: ReceivedKind): void;
 	/** Tears down local resources without notifying the server. */
 	abort(): void;
 }
 
-export function createStream(context: StreamContext, id: number, open: OpenMessage): Stream {
+export function createStream(context: StreamContext, id: number, open: Open): Stream {
 	return open.websocket ? new WebSocketStream(context, id, open) : new HttpStream(context, id, open);
 }
 
@@ -72,7 +88,7 @@ export function createStream(context: StreamContext, id: number, open: OpenMessa
 class HttpStream implements Stream {
 	private readonly context: StreamContext;
 	private readonly id: number;
-	private readonly open: OpenMessage;
+	private readonly open: Open;
 	private readonly startedAt = Date.now();
 	private request: http.ClientRequest | null = null;
 	private response: http.IncomingMessage | null = null;
@@ -83,7 +99,7 @@ class HttpStream implements Stream {
 	private requestEnded = false;
 	private finished = false;
 
-	constructor(context: StreamContext, id: number, open: OpenMessage) {
+	constructor(context: StreamContext, id: number, open: Open) {
 		this.context = context;
 		this.id = id;
 		this.open = open;
@@ -91,6 +107,14 @@ class HttpStream implements Stream {
 	}
 
 	start(): void {
+		this.request = this.sendRequest();
+		if (!this.open.hasBody) {
+			this.requestEnded = true;
+			this.request.end();
+		}
+	}
+
+	private sendRequest(): http.ClientRequest {
 		const { target, publicOrigin } = this.context;
 		const secure = target.protocol === "https:";
 		const request = (secure ? https : http).request({
@@ -99,52 +123,81 @@ class HttpStream implements Stream {
 			port: target.port || (secure ? 443 : 80),
 			method: this.open.method,
 			path: this.open.path,
-			headers: toRawHeaders(toLocalRequestHeaders(this.open.headers, publicOrigin, target)),
+			headers: toRawHeaders(
+				frameBody(toLocalRequestHeaders(fromFrameHeaders(this.open.headers), publicOrigin, target), this.open.hasBody),
+			),
+			maxHeaderSize: MAX_RESPONSE_HEADER_BYTES,
+			// An idle connection may close just as it is used. Only what can be sent again may take that risk.
+			...(this.retriable ? {} : { agent: false }),
 			// Local dev servers commonly use self-signed certificates.
 			...(secure ? { rejectUnauthorized: false } : {}),
 		});
-		this.request = request;
 		request.on("response", (response) => void this.respond(response));
 		request.on("error", (error) => {
 			if (!this.finished) {
-				this.context.send(FrameType.Reset, this.id, encodeText(`local server: ${error.message}`));
-				this.finish(502);
+				if (!this.response && request.reusedSocket && this.retriable) {
+					// Most likely the local server closed an idle connection just as we used it.
+					// Each try uses up one such connection, and a new one is not tried again.
+					this.request = this.sendRequest();
+					this.request.end();
+					return;
+				}
+				const code = this.response
+					? ResetCode.CANCELLED
+					: isParseError(error)
+						? ResetCode.INVALID_RESPONSE
+						: ResetCode.UNREACHABLE;
+				this.failLocally(code, describeError(error));
 			}
 		});
-		if (!this.open.body) {
-			this.requestEnded = true;
-			request.end();
-		}
+		// Nobody asked to switch protocols, so there is nothing to pass on.
+		request.on("upgrade", (_response, socket) => {
+			socket.destroy();
+			this.failLocally(ResetCode.INVALID_RESPONSE, "it switched protocols without being asked");
+		});
+		return request;
 	}
 
-	receive(frame: Frame): void {
-		switch (frame.type) {
-			case FrameType.Data: {
+	/** Whether sending the request twice does no harm. */
+	private get retriable(): boolean {
+		return !this.open.hasBody && RETRIED_METHODS.has(this.open.method);
+	}
+
+	private failLocally(code: ResetCode, reason: string): void {
+		this.context.send(this.id, resetKind(code, `local server: ${reason}`));
+		this.finish(502, reason);
+	}
+
+	receive(kind: ReceivedKind): void {
+		switch (kind.case) {
+			case "data": {
 				const request = this.request;
-				const bytes = frame.payload.byteLength;
+				const bytes = kind.value.byteLength;
 				// Return the window once the bytes are handed to the local socket.
-				request?.write(frame.payload, () => {
+				request?.write(kind.value, () => {
 					if (!this.finished) {
-						const extra = this.window.delivered(bytes, request.writableLength === 0);
-						this.context.send(FrameType.Window, this.id, encodeWindow(bytes + extra));
+						const grant = this.window.delivered(bytes, request.writableLength === 0);
+						if (grant > 0) {
+							this.context.send(this.id, { case: "window", value: { bytes: grant } });
+						}
 					}
 				});
 				return;
 			}
-			case FrameType.End:
+			case "end":
 				this.requestEnded = true;
 				this.request?.end();
 				return;
-			case FrameType.Reset:
+			case "reset":
 				this.abort();
 				this.finish(499);
 				return;
-			case FrameType.Window:
-				this.sendCredit += decodeWindow(frame.payload);
+			case "window":
+				this.sendCredit += kind.value.bytes;
 				this.wakeSender?.();
 				return;
 			default:
-				throw new ProtocolError(`unexpected frame type ${frame.type} for an HTTP stream`);
+				throw new ProtocolError(`unexpected ${kind.case} for an HTTP stream`);
 		}
 	}
 
@@ -159,20 +212,19 @@ class HttpStream implements Stream {
 	private async respond(response: http.IncomingMessage): Promise<void> {
 		this.response = response;
 		const status = response.statusCode ?? 0;
-		if (status < 100 || status > 599) {
-			this.context.send(FrameType.Reset, this.id, encodeText(`local server sent invalid status ${status}`));
+		if (!isValidStatus(status)) {
 			this.abort();
-			this.finish(502);
+			this.failLocally(ResetCode.INVALID_RESPONSE, `invalid status ${status}`);
 			return;
 		}
-		const body = responseHasBody(this.open.method, status);
+		const hasBody = responseHasBody(this.open.method, status);
 		const headers = toPublicResponseHeaders(
 			stripHopByHop(fromRawHeaders(response.rawHeaders)),
 			this.context.publicOrigin,
 			this.context.target,
 		);
-		this.context.send(FrameType.Head, this.id, encodeHead({ status, headers, body }));
-		if (!body) {
+		this.context.send(this.id, { case: "head", value: { status, headers: toFrameHeaders(headers), hasBody } });
+		if (!hasBody) {
 			response.resume();
 			this.finish(status);
 			return;
@@ -191,22 +243,22 @@ class HttpStream implements Stream {
 						return;
 					}
 					this.sendCredit -= part.byteLength;
-					this.context.send(FrameType.Data, this.id, part);
+					this.context.send(this.id, { case: "data", value: part });
 				}
 			}
 			if (!this.finished) {
-				this.context.send(FrameType.End, this.id);
+				this.context.send(this.id, { case: "end", value: {} });
 				this.finish(status);
 			}
 		} catch (error) {
 			if (!this.finished) {
-				this.context.send(FrameType.Reset, this.id, encodeText(`local response failed: ${String(error)}`));
+				this.context.send(this.id, resetKind(ResetCode.CANCELLED, `local response failed: ${String(error)}`));
 				this.finish(status);
 			}
 		}
 	}
 
-	private finish(status: number): void {
+	private finish(status: number, error?: string): void {
 		this.finished = true;
 		this.window.release();
 		this.wakeSender?.();
@@ -221,6 +273,7 @@ class HttpStream implements Stream {
 			status,
 			durationMs: Date.now() - this.startedAt,
 			websocket: false,
+			...(error === undefined ? {} : { error }),
 		});
 	}
 }
@@ -229,7 +282,7 @@ class HttpStream implements Stream {
 class WebSocketStream implements Stream {
 	private readonly context: StreamContext;
 	private readonly id: number;
-	private readonly open: OpenMessage;
+	private readonly open: Open;
 	private readonly startedAt = Date.now();
 	private socket: WebSocket | null = null;
 	private settled = false;
@@ -237,7 +290,7 @@ class WebSocketStream implements Stream {
 	/** Messages from the local server not yet written to the tunnel. */
 	private unflushed = 0;
 
-	constructor(context: StreamContext, id: number, open: OpenMessage) {
+	constructor(context: StreamContext, id: number, open: Open) {
 		this.context = context;
 		this.id = id;
 		this.open = open;
@@ -251,14 +304,14 @@ class WebSocketStream implements Stream {
 			throw new Error("request path escapes the target");
 		}
 		const requestHeaders: Record<string, string> = {};
-		for (const [name, value] of toLocalRequestHeaders(this.open.headers, publicOrigin, target)) {
+		for (const [name, value] of toLocalRequestHeaders(fromFrameHeaders(this.open.headers), publicOrigin, target)) {
 			const lower = name.toLowerCase();
 			if (lower !== "host") {
 				const previous = requestHeaders[lower];
 				requestHeaders[lower] = previous === undefined ? value : `${previous}, ${value}`;
 			}
 		}
-		const socket = new WebSocket(url, this.open.websocket ?? [], {
+		const socket = new WebSocket(url, this.open.websocket?.protocols ?? [], {
 			headers: requestHeaders,
 			rejectUnauthorized: false,
 			maxPayload: MAX_WEBSOCKET_MESSAGE_BYTES,
@@ -270,14 +323,20 @@ class WebSocketStream implements Stream {
 			responseHeaders = stripWebSocketHandshake(fromRawHeaders(response.rawHeaders));
 		});
 		socket.on("open", () => {
-			const protocol = socket.protocol || undefined;
-			send(FrameType.Head, this.id, encodeHead({ status: 101, headers: responseHeaders, body: false, protocol }));
+			send(this.id, {
+				case: "head",
+				value: { status: 101, headers: toFrameHeaders(responseHeaders), websocketProtocol: socket.protocol },
+			});
 			this.settle(101);
 		});
 		socket.on("unexpected-response", (_request, response) => {
 			const status = response.statusCode ?? 502;
-			const headers = stripHopByHop(fromRawHeaders(response.rawHeaders), ["content-length"]);
-			send(FrameType.Head, this.id, encodeHead({ status, headers, body: false }));
+			const headers = toPublicResponseHeaders(
+				stripHopByHop(fromRawHeaders(response.rawHeaders), ["content-length"]),
+				publicOrigin,
+				target,
+			);
+			send(this.id, { case: "head", value: { status, headers: toFrameHeaders(headers) } });
 			response.resume();
 			this.settle(status);
 			this.end();
@@ -290,7 +349,8 @@ class WebSocketStream implements Stream {
 			// One batch at a time: what the tunnel has not taken stays in TCP and holds back the local server.
 			socket.pause();
 			this.unflushed++;
-			send(isBinary ? FrameType.Data : FrameType.Text, this.id, toBytes(data), () => {
+			const bytes = toBytes(data);
+			send(this.id, isBinary ? { case: "binary", value: bytes } : { case: "text", value: bytes.toString() }, () => {
 				this.unflushed--;
 				if (this.unflushed === 0) {
 					socket.resume();
@@ -299,7 +359,7 @@ class WebSocketStream implements Stream {
 		});
 		socket.on("close", (code, reason) => {
 			if (!this.ended) {
-				send(FrameType.End, this.id, encodeClose({ code, reason: reason.toString() }));
+				send(this.id, { case: "close", value: { code, reason: reason.toString() } });
 				this.end();
 			}
 		});
@@ -308,48 +368,49 @@ class WebSocketStream implements Stream {
 				return;
 			}
 			if (this.settled) {
-				send(FrameType.End, this.id, encodeClose({ code: 1011, reason: error.message }));
+				send(this.id, { case: "close", value: { code: 1011, reason: error.message } });
 			} else {
-				send(FrameType.Reset, this.id, encodeText(`local server: ${error.message}`));
-				this.settle(502);
+				const reason = describeError(error);
+				send(this.id, resetKind(ResetCode.UNREACHABLE, `local server: ${reason}`));
+				this.settle(502, reason);
 			}
 			this.end();
 			socket.terminate();
 		});
 	}
 
-	receive(frame: Frame): void {
-		switch (frame.type) {
-			case FrameType.Data:
-			case FrameType.Text:
+	receive(kind: ReceivedKind): void {
+		switch (kind.case) {
+			case "text":
+			case "binary":
 				if (this.socket?.readyState === WebSocket.OPEN) {
-					this.socket.send(frame.payload, { binary: frame.type === FrameType.Data });
+					// A string goes as a text message, bytes as a binary one.
+					this.socket.send(kind.value);
 					if (this.socket.bufferedAmount > MAX_LOCAL_QUEUE_BYTES) {
-						this.context.send(
-							FrameType.End,
-							this.id,
-							encodeClose({ code: 1013, reason: "local server is not reading" }),
-						);
+						this.context.send(this.id, {
+							case: "close",
+							value: { code: 1013, reason: "local server is not reading" },
+						});
 						this.end();
 						this.socket.terminate();
 					}
 				}
 				return;
-			case FrameType.End: {
-				const { code, reason } = decodeClose(frame.payload);
+			case "close": {
+				const { code, reason } = kind.value;
 				this.end();
 				this.socket?.close(sendableCloseCode(code), sendableCloseReason(reason));
 				// The local server's close frame is behind whatever we stopped reading.
 				this.socket?.resume();
 				return;
 			}
-			case FrameType.Reset:
+			case "reset":
 				this.settle(499);
 				this.end();
 				this.socket?.terminate();
 				return;
 			default:
-				throw new ProtocolError(`unexpected frame type ${frame.type} for a WebSocket stream`);
+				throw new ProtocolError(`unexpected ${kind.case} for a WebSocket stream`);
 		}
 	}
 
@@ -358,7 +419,7 @@ class WebSocketStream implements Stream {
 		this.socket?.terminate();
 	}
 
-	private settle(status: number): void {
+	private settle(status: number, error?: string): void {
 		if (this.settled) {
 			return;
 		}
@@ -369,6 +430,7 @@ class WebSocketStream implements Stream {
 			status,
 			durationMs: Date.now() - this.startedAt,
 			websocket: true,
+			...(error === undefined ? {} : { error }),
 		});
 	}
 
@@ -380,9 +442,20 @@ class WebSocketStream implements Stream {
 	}
 }
 
-function toBytes(data: RawData): Uint8Array {
+/** Node's parser could make nothing of what the local server sent. */
+function isParseError(error: NodeJS.ErrnoException): boolean {
+	return error.code?.startsWith("HPE_") ?? false;
+}
+
+export function describeError(error: unknown): string {
+	const { message, code } = error as NodeJS.ErrnoException;
+	// "localhost" is tried as IPv4 and IPv6, and the error for both together has no message.
+	return message || code || String(error);
+}
+
+function toBytes(data: RawData): Buffer {
 	if (Array.isArray(data)) {
 		return Buffer.concat(data);
 	}
-	return data instanceof ArrayBuffer ? new Uint8Array(data) : data;
+	return data instanceof ArrayBuffer ? Buffer.from(data) : data;
 }

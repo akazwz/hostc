@@ -1,5 +1,5 @@
-/** Bumped on any incompatible wire change. Client and server must match exactly. */
-export const PROTOCOL_VERSION = 6;
+/** Bumped on any incompatible wire change, with the package in proto/. Client and server must match exactly. */
+export const PROTOCOL_VERSION = 7;
 
 /** Request header carrying PROTOCOL_VERSION on tunnel API calls. */
 export const PROTOCOL_HEADER = "hostc-protocol";
@@ -27,6 +27,12 @@ export const STREAM_WINDOW_BYTES = 256 * 1024;
 
 /** WebSocket messages are forwarded whole and never split. */
 export const MAX_WEBSOCKET_MESSAGE_BYTES = 1024 * 1024 - 64;
+
+/** Largest packet, like any message on the connection. */
+export const MAX_PACKET_BYTES = 1024 * 1024;
+
+/** A packet is sent once it holds this much. Large enough to be cheap, small enough not to keep other streams waiting. */
+export const PACKET_BYTES = 256 * 1024;
 
 /** Concurrent streams (HTTP requests + WebSockets) per tunnel. */
 export const MAX_STREAMS = 256;
@@ -57,25 +63,6 @@ export const API_TUNNELS_PATH = "/api/tunnels";
 /** Lowercase letters and digits without the look-alikes 0, 1, l and o. */
 export const TUNNEL_ID_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
 export const TUNNEL_ID_LENGTH = 16;
-
-/**
- * What a client may ask to have in front of the id, so that the address says what it opens. A fixed list:
- * free text would let a link pose as another site. Never part of the id, and `-` is not in its alphabet.
- * `codex` is for CLIs from 2.1.0 to 2.2.0, whose `hostc codex` asks for it; the current one asks for none.
- */
-export const TUNNEL_PREFIXES = ["codex"] as const;
-export type TunnelPrefix = (typeof TUNNEL_PREFIXES)[number];
-
-export function isTunnelPrefix(value: unknown): value is TunnelPrefix {
-	return TUNNEL_PREFIXES.some((prefix) => prefix === value);
-}
-
-/** The tunnel id in a host label, with or without a prefix; `null` when the label is not a tunnel's. */
-export function tunnelIdFromLabel(label: string): string | null {
-	const prefix = TUNNEL_PREFIXES.find((own) => label.startsWith(`${own}-`));
-	const id = prefix ? label.slice(prefix.length + 1) : label;
-	return isTunnelId(id) ? id : null;
-}
 
 export function isTunnelId(value: string): boolean {
 	if (value.length !== TUNNEL_ID_LENGTH) {

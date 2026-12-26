@@ -9,5 +9,8 @@
 	"scripts": {
 		"typecheck": "tsc --noEmit",
 		"test": "vitest run"
+	},
+	"dependencies": {
+		"@bufbuild/protobuf": "^2.17.0"
 	}
 }

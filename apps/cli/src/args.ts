@@ -46,7 +46,7 @@ export function parseCommand(argv: string[], env: Record<string, string | undefi
 	if (!target) {
 		return { kind: "error", message: `Invalid target "${input}". Use a port like 3000, host:port, or an http(s) URL.` };
 	}
-	const server = values.server ?? env.HOSTC_SERVER ?? defaultServer;
+	const server = values.server ?? (env.HOSTC_SERVER || defaultServer);
 	if (!URL.canParse(server) || !/^https?:$/.test(new URL(server).protocol)) {
 		return { kind: "error", message: `Invalid server URL "${server}".` };
 	}

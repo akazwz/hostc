@@ -27,7 +27,7 @@ export default defineConfig(({ mode }) => {
 			...worker,
 			env: {
 				TUNNEL_DOMAIN: bindings.text(tunnelDomain),
-				TUNNEL_LIMITS: bindings.text(env.TUNNEL_LIMITS ?? ""),
+				TUNNEL_LIMITS: bindings.text(limitsJson(env.TUNNEL_LIMITS)),
 				TOKEN_SECRET: bindings.secret(),
 				TUNNEL: bindings.durableObject({ worker, exportName: "Tunnel" }),
 				ERRORS: bindings.analyticsEngineDataset({ name: "hostc_errors" }),
@@ -54,6 +54,14 @@ export default defineConfig(({ mode }) => {
 		},
 	};
 });
+
+/** The Worker ignores what it can't read, so a typo would silently bring the default limits back. */
+function limitsJson(value = ""): string {
+	if (value.trim()) {
+		JSON.parse(value);
+	}
+	return value;
+}
 
 function required(name: string): string {
 	const value = env[name];

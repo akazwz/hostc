@@ -8,19 +8,30 @@ hostc carries every request over one WebSocket. Like HTTP/2, it runs many stream
 
 ## The frame format
 
-Each message is a binary frame:
+A frame says which stream it belongs to and carries one of a few kinds of message. It is defined in Protocol Buffers:
 
-```text
-u8 type | u32 streamId | payload
+```proto
+message Frame {
+  uint32 stream_id = 1;
+  oneof kind {
+    Open open = 2;
+    Head head = 3;
+    Reset reset = 4;
+    bytes data = 5;
+    End end = 6;
+    Window window = 7;
+    // text, binary and close, for WebSockets
+  }
+}
 ```
 
-There are seven types: `OPEN`, `HEAD`, `DATA`, `TEXT`, `END`, `RESET` and `WINDOW`. WebSocket keeps messages ordered and reliable, so there are no sequence numbers or checksums.
+WebSocket keeps messages ordered and reliable, so there are no sequence numbers or checksums.
 
 ## Why TCP's flow control isn't enough
 
 TCP slows a sender down when the receiver falls behind, but it sees one connection. If one visitor reads a large download slowly and hostc kept sending, its data would fill the buffers, and other streams would queue behind it.
 
-So each stream has its own window. A sender may have 256 KiB in flight on a stream, and the receiver grants those bytes back with `WINDOW` once the next hop has taken them: the visitor's stream pulled the chunk, or the local socket flushed it. A slow reader stops getting grants, so only its own stream stops.
+So each stream has its own window. A sender may have 256 KiB in flight on a stream, and the receiver grants those bytes back with `window` once the next hop has taken them: the visitor's stream pulled the chunk, or the local socket flushed it. A slow reader stops getting grants, so only its own stream stops.
 
 ## The window limits speed
 

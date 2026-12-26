@@ -1,22 +1,29 @@
 import {
 	API_TUNNELS_PATH,
 	type CreateTunnelResponse,
-	isTunnelPrefix,
+	isTunnelId,
 	PROTOCOL_HEADER,
 	PROTOCOL_VERSION,
-	tunnelIdFromLabel,
 } from "@hostc/protocol";
 
+import { TUNNEL_MISSING_HEADER } from "./headers.ts";
 import { resolveTunnelLimits } from "./limits.ts";
 import { locationHintFromCf } from "./location.ts";
 import { errorResponse, pages } from "./pages.ts";
 import { createTunnelId, signConnectToken, verifyConnectToken, verifyTunnelId } from "./token.ts";
-import { CONNECT_URL, TUNNEL_MISSING_HEADER } from "./tunnel.ts";
+import { CONNECT_URL } from "./tunnel.ts";
 
 export { Tunnel } from "./tunnel.ts";
 
 /** Expired tunnel ids are never reused; caching their 404 keeps repeat visits off the Durable Object. */
 const EXPIRED_CACHE_TTL_SECONDS = 3600;
+
+/**
+ * Tunnels that answered from this isolate. Their id is genuine and not cached as expired, so the next request goes
+ * straight to the object. Once a tunnel is gone its object says so, and the id leaves this set.
+ */
+const liveTunnels = new Set<string>();
+const MAX_LIVE_TUNNELS = 10_000;
 
 export default {
 	async fetch(request, env, ctx): Promise<Response> {
@@ -38,7 +45,7 @@ export default {
 			}
 		}
 		if (url.pathname === API_TUNNELS_PATH) {
-			return request.method === "POST" ? createTunnel(request, env, ctx, url) : jsonError(405, "Method not allowed");
+			return request.method === "POST" ? createTunnel(request, env, url) : jsonError(405, "Method not allowed");
 		}
 		const connect = url.pathname.match(/^\/api\/tunnels\/([^/]+)\/connect$/);
 		if (connect?.[1]) {
@@ -58,7 +65,8 @@ export function tunnelIdFromHost(host: string, tunnelDomain: string): string | n
 	if (!normalized.endsWith(suffix)) {
 		return undefined;
 	}
-	return tunnelIdFromLabel(normalized.slice(0, -suffix.length));
+	const label = normalized.slice(0, -suffix.length);
+	return isTunnelId(label) ? label : null;
 }
 
 async function handleTunnelRequest(
@@ -67,16 +75,26 @@ async function handleTunnelRequest(
 	ctx: ExecutionContext,
 	tunnelId: string | null,
 ): Promise<Response> {
-	if (tunnelId === null || !(await verifyTunnelId(env.TOKEN_SECRET, tunnelId))) {
+	if (tunnelId === null) {
 		return errorResponse(request, pages.notFound);
 	}
 	const cache = caches.default;
 	const cacheKey = expiredCacheKey(tunnelId);
-	if (await cache.match(cacheKey)) {
-		return errorResponse(request, pages.notFound);
+	if (!liveTunnels.has(tunnelId)) {
+		if (!(await verifyTunnelId(env.TOKEN_SECRET, tunnelId)) || (await cache.match(cacheKey))) {
+			return errorResponse(request, pages.notFound);
+		}
 	}
 	try {
 		const response = await env.TUNNEL.getByName(tunnelId).fetch(request);
+		if (response.headers.has(TUNNEL_MISSING_HEADER)) {
+			liveTunnels.delete(tunnelId);
+		} else {
+			if (liveTunnels.size >= MAX_LIVE_TUNNELS) {
+				liveTunnels.clear();
+			}
+			liveTunnels.add(tunnelId);
+		}
 		return cacheIfMissing(response, cache, cacheKey, ctx);
 	} catch (error) {
 		recordUnavailable(env, "proxy", error);
@@ -84,15 +102,13 @@ async function handleTunnelRequest(
 	}
 }
 
-async function createTunnel(request: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
-	const client = request.headers.get("cf-connecting-ip") ?? "local";
+async function createTunnel(request: Request, env: Env, url: URL): Promise<Response> {
+	const client = networkOf(request.headers.get("cf-connecting-ip") ?? "local");
 	const { success } = await env.CREATE_LIMIT.limit({ key: client });
 	if (!success) {
 		return jsonError(429, "Too many tunnels created. Try again in a minute.");
 	}
 
-	// An unknown prefix gets a plain address: a newer client still works against this server.
-	const asked = ((await request.json().catch(() => null)) as { prefix?: unknown } | null)?.prefix;
 	const id = await createTunnelId(env.TOKEN_SECRET);
 	const locationHint = locationHintFromCf(request.cf);
 	try {
@@ -104,17 +120,31 @@ async function createTunnel(request: Request, env: Env, ctx: ExecutionContext, u
 		recordUnavailable(env, "create", error);
 		return jsonError(503, "Tunnel service is temporarily unavailable. Try again later.");
 	}
-	ctx.waitUntil(caches.default.delete(expiredCacheKey(id)));
 
 	const connectUrl = new URL(`${API_TUNNELS_PATH}/${id}/connect`, url);
 	connectUrl.protocol = url.protocol === "https:" ? "wss:" : "ws:";
 	const body: CreateTunnelResponse = {
 		id,
-		url: `${url.protocol}//${isTunnelPrefix(asked) ? `${asked}-` : ""}${id}.${env.TUNNEL_DOMAIN}`,
+		url: `${url.protocol}//${id}.${env.TUNNEL_DOMAIN}`,
 		connectUrl: connectUrl.toString(),
 		token: await signConnectToken(env.TOKEN_SECRET, id),
 	};
 	return Response.json(body, { status: 201 });
+}
+
+/** The address, or for IPv6 its first 64 bits: a single user has all addresses under those. */
+export function networkOf(address: string): string {
+	if (!address.includes(":") || address.includes(".")) {
+		return address;
+	}
+	const [head = "", tail] = address.toLowerCase().split("::");
+	const groups = head.split(":").filter(Boolean);
+	const rest = tail?.split(":").filter(Boolean) ?? [];
+	const zeros = Array.from({ length: Math.max(8 - groups.length - rest.length, 0) }, () => "0");
+	return [...groups, ...zeros, ...rest]
+		.slice(0, 4)
+		.map((group) => group.replace(/^0+(?=.)/, ""))
+		.join(":");
 }
 
 async function connectTunnel(request: Request, env: Env, ctx: ExecutionContext, id: string): Promise<Response> {
