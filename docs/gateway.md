@@ -1,7 +1,8 @@
 # Several protocol versions at once
 
 A rainbow deployment: every protocol version is a Worker of its own, and an old one stays live for a while next to
-the new one. hostc.dev gets it once the gateway has the routes, see the last section. A client keeps working after the next version is out, and no server has code for an older version.
+the new one. A client keeps working after the next version is out, and no server has code for an older version.
+hostc.dev has had the gateway since 2026-12-26, so far with protocol 7 alone.
 
 ```
                               ┌─ service binding ─▶ hostc-tunnel     (protocol 7) ─▶ its Durable Objects
@@ -76,3 +77,15 @@ Remove it from the gateway first, then delete the Worker. Its clients get `426` 
 3. Point both routes at the gateway, in place: `PUT /zones/<zone>/workers/routes/<route>` with the same `pattern` and
    `"script": "hostc-gateway"`. To go back, do the same with `hostc-tunnel`.
 4. Connect `hostc-gateway` to Workers Builds, without `NO_ROUTES`.
+
+`cf` has no command for step 3, so it takes a call to the API. After it, both Workers answer for a few seconds, which is
+harmless as long as the gateway knows only that one server.
+
+## Measured on Cloudflare
+
+When hostc.dev moved, from one place in the United States:
+
+- Moving the routes: none of 340 requests failed, and a tunnel and a WebSocket that were open stayed open.
+- Deploying the gateway twice: open tunnels, WebSockets and a streaming response carried on.
+- The extra Worker costs about 1 ms per request (at most 3 ms in 100).
+- The visitor's address and country reach the server unchanged. When a visitor leaves early, the local server is told.
