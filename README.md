@@ -11,6 +11,10 @@
   <p><a href="https://hostc.dev">hostc.dev</a> · <a href="./README.zh-CN.md">简体中文</a></p>
 </div>
 
+<p align="center">
+  <img src="./docs/images/demo.webp" alt="hostc gives a local site a public URL. A phone opens it, a line of code changes, and the page on the phone updates by itself." width="820" />
+</p>
+
 ## Quick start
 
 Start your app, then point hostc at its port:
@@ -19,19 +23,10 @@ Start your app, then point hostc at its port:
 npx hostc@latest 3000
 ```
 
-```text
-  https://k7m2xq9pa4dnw3hs.hostc.app  → http://localhost:3000
-
-  Anyone with this URL can reach your local server. Press Ctrl+C to stop.
-```
-
 Open the URL on any device. Every request shows up in your terminal as it arrives. Needs Node.js
 22.13 or later.
 
 **The URL is public:** anyone who has it reaches your server, so only expose what you mean to share.
-
-hostc is free and open source. If it helps you, [a star on GitHub](https://github.com/akazwz/hostc) helps
-other developers find it, and it's the best encouragement for the project.
 
 ## Why hostc
 
@@ -44,6 +39,18 @@ other developers find it, and it's the best encouragement for the project.
   to the public URL, so there is no allowed-hosts setting to change.
 - **The link survives.** After a network drop or a server restart, hostc reconnects on its own and
   the URL stays the same, as long as it gets back within 10 minutes.
+
+## How it compares
+
+|                                                                             | Install           | Account  | URL                       | What visitors see    |
+| --------------------------------------------------------------------------- | ----------------- | -------- | ------------------------- | -------------------- |
+| **hostc**                                                                   | Node.js only      | None     | Random, kept on reconnect | Your app             |
+| [ngrok](https://hostc.dev/alternatives/ngrok), free plan                    | ngrok agent       | Required | One fixed dev domain      | A warning page first |
+| [Cloudflare Quick Tunnel](https://hostc.dev/alternatives/cloudflare-tunnel) | `cloudflared`     | None     | Random                    | Your app             |
+| [frp](https://hostc.dev/alternatives/frp)                                   | Client and server | None     | Your own server           | Your app             |
+
+hostc is for sharing a dev server for a while. For production, a fixed hostname, TCP or access control, one of the
+others fits better. [More comparisons, with sources](https://hostc.dev/alternatives), last checked in November 2026.
 
 ## Use it to
 
@@ -71,7 +78,18 @@ hostc <target> [options]
 
 Press Ctrl+C to stop; the URL is released immediately. Restarting hostc gives a new URL.
 
-### Limits
+### Always run `@latest`
+
+Server updates can be incompatible with older CLIs, so run `npx hostc@latest` to always get the
+matching version. Don't install hostc globally (`npm i -g hostc`) or add it to a project: an installed
+copy stays on its version, and an outdated CLI stops at startup and tells you to upgrade.
+
+## Limits
+
+A tunnel lasts up to 12 hours or 100,000 requests. There is no limit on tunnels per month or on HTTP traffic.
+
+<details>
+<summary>All limits</summary>
 
 - 128 requests and WebSockets at once per tunnel, 16 of them WebSockets. Up to 256 more requests wait for a free
   place; beyond that, they get `503`.
@@ -81,13 +99,12 @@ Press Ctrl+C to stop; the URL is released immediately. Restarting hostc gives a 
   4 MiB is waiting for it.
 - Your local server has 2 minutes to start responding once it has the whole request.
 
-### Always run `@latest`
-
-Server updates can be incompatible with older CLIs, so run `npx hostc@latest` to always get the
-matching version. Don't install hostc globally (`npm i -g hostc`) or add it to a project: an installed
-copy stays on its version, and an outdated CLI stops at startup and tells you to upgrade.
+</details>
 
 ## Troubleshooting
+
+<details>
+<summary>What the error pages mean</summary>
 
 What visitors see when a request can't reach your app:
 
@@ -104,20 +121,7 @@ What visitors see when a request can't reach your app:
 
 hostc is open source, so you can also [host it yourself](#self-hosting) and use `--server`.
 
-## hostc vs Cloudflare Tunnel
-
-hostc runs on Cloudflare too. It does one narrower job than Cloudflare's own tunnels: sharing a dev
-server for a while.
-
-|                    | hostc                | Quick Tunnel              | Cloudflare Tunnel |
-| ------------------ | -------------------- | ------------------------- | ----------------- |
-| Install            | Node.js only         | `cloudflared`             | `cloudflared`     |
-| Account            | None                 | None                      | Required          |
-| URL                | Random               | Random                    | Your hostname     |
-| Server-Sent Events | Yes                  | No                        | Yes               |
-| Dev servers        | Work as is           | May need the host allowed | Configurable      |
-| Access control     | None                 | Email allowlist           | Cloudflare Access |
-| Made for           | Sharing a dev server | Quick tests               | Production        |
+</details>
 
 ## How it works
 
@@ -138,6 +142,8 @@ The server is a Cloudflare Worker you can run on your own domain, then point the
 ## Contributing
 
 Issues and pull requests are welcome. See [CONTRIBUTING.md](./CONTRIBUTING.md).
+
+If hostc saved you some time, [a star](https://github.com/akazwz/hostc) helps other developers find it.
 
 ## License
 

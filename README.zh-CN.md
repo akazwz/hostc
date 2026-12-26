@@ -11,6 +11,10 @@
   <p><a href="https://hostc.dev">hostc.dev</a> · <a href="./README.md">English</a></p>
 </div>
 
+<p align="center">
+  <img src="./docs/images/demo.webp" alt="hostc 给本地网站一个公网链接。手机打开后，改一行代码，手机上的页面自动更新。" width="820" />
+</p>
+
 ## 快速开始
 
 先启动你的应用，再让 hostc 指向它的端口：
@@ -19,18 +23,9 @@
 npx hostc@latest 3000
 ```
 
-```text
-  https://k7m2xq9pa4dnw3hs.hostc.app  → http://localhost:3000
-
-  Anyone with this URL can reach your local server. Press Ctrl+C to stop.
-```
-
 在任何设备上打开这个地址即可。每个请求到达时，终端里都会打印一行。需要 Node.js 22.13 或更高版本。
 
 **这个地址是公开的：** 拿到它的人都能访问你的本地服务，只分享你打算公开的东西。
-
-hostc 免费开源。如果它帮到了你，欢迎[在 GitHub 上点个 Star](https://github.com/akazwz/hostc)：
-能让更多开发者发现它，也是对这个项目最大的鼓励。
 
 ## 为什么用 hostc
 
@@ -41,6 +36,18 @@ hostc 免费开源。如果它帮到了你，欢迎[在 GitHub 上点个 Star](h
 - **开发服务器不用改配置。** 请求到达时的地址就是 localhost，指向 localhost 的跳转也会改写回公网地址，
   不需要去改 allowed hosts 之类的设置。
 - **链接不会失效。** 断网或服务端重启后，hostc 会自己重连，只要在 10 分钟内连回来，URL 就不变。
+
+## 和其他工具对比
+
+|                                                                                | 安装           | 账号   | 地址               | 访客看到什么 |
+| ------------------------------------------------------------------------------ | -------------- | ------ | ------------------ | ------------ |
+| **hostc**                                                                      | 只需 Node.js   | 不需要 | 随机，重连时不变   | 你的应用     |
+| [ngrok](https://hostc.dev/zh/alternatives/ngrok) 免费版                        | ngrok agent    | 需要   | 一个固定的开发域名 | 先看到警告页 |
+| [Cloudflare Quick Tunnel](https://hostc.dev/zh/alternatives/cloudflare-tunnel) | `cloudflared`  | 不需要 | 随机               | 你的应用     |
+| [frp](https://hostc.dev/zh/alternatives/frp)                                   | 客户端和服务端 | 不需要 | 你自己的服务器     | 你的应用     |
+
+hostc 适合临时分享开发服务器。要用于生产环境，或者需要固定域名、TCP、访问控制，其他几个更合适。
+[更多对比和资料来源](https://hostc.dev/zh/alternatives)，2026 年 11 月核对。
 
 ## 适合用来
 
@@ -68,7 +75,17 @@ hostc <target> [options]
 
 按 Ctrl+C 停止，URL 会立即释放。重新启动 hostc 会得到一个新的 URL。
 
-### 限制
+### 始终使用 `@latest`
+
+服务端更新可能与旧版 CLI 不兼容，所以请用 `npx hostc@latest` 运行，拿到的永远是配套的版本。不要全局安装
+（`npm i -g hostc`），也不要加进项目依赖：装好的那一份会停在当时的版本，旧版启动时会停下并提示你升级。
+
+## 限制
+
+每个隧道最长 12 小时，最多 100,000 个请求。每月能开多少隧道、HTTP 流量多少都没有限制。
+
+<details>
+<summary>全部限制</summary>
 
 - 每个隧道最多同时处理 128 个请求和 WebSocket，其中 WebSocket 最多 16 个。多出的请求最多 256 个排队等待空位，再多的返回 `503`。
 - 每个隧道最长 12 小时，最多 100,000 个请求，WebSocket 最多 50,000 条消息或 1 GiB。用完后 hostc 会说明原因并退出，
@@ -76,12 +93,12 @@ hostc <target> [options]
 - WebSocket 单条消息最大 1 MiB。如果本地服务不再读取，积压超过 4 MiB 时这条连接也会被关闭。
 - 本地服务收完整个请求后，需要在 2 分钟内开始响应。
 
-### 始终使用 `@latest`
-
-服务端更新可能与旧版 CLI 不兼容，所以请用 `npx hostc@latest` 运行，拿到的永远是配套的版本。不要全局安装
-（`npm i -g hostc`），也不要加进项目依赖：装好的那一份会停在当时的版本，旧版启动时会停下并提示你升级。
+</details>
 
 ## 常见问题
+
+<details>
+<summary>错误页面是什么意思</summary>
 
 请求到不了你的应用时，访客会看到这些错误：
 
@@ -98,19 +115,7 @@ hostc <target> [options]
 
 hostc 是开源的，你也可以[自己部署](#自部署)，并使用 `--server`。
 
-## hostc 与 Cloudflare Tunnel 对比
-
-hostc 同样运行在 Cloudflare 上，但只做 Cloudflare 自家隧道中更窄的一件事：临时分享开发服务器。
-
-|                    | hostc          | Quick Tunnel    | Cloudflare Tunnel |
-| ------------------ | -------------- | --------------- | ----------------- |
-| 安装               | 只需 Node.js   | `cloudflared`   | `cloudflared`     |
-| 账号               | 不需要         | 不需要          | 需要              |
-| URL                | 随机           | 随机            | 你自己的域名      |
-| Server-Sent Events | 支持           | 不支持          | 支持              |
-| 开发服务器         | 直接可用       | 可能要放行 host | 可配置            |
-| 访问控制           | 无             | 邮箱白名单      | Cloudflare Access |
-| 适合               | 分享开发服务器 | 快速测试        | 生产环境          |
+</details>
 
 ## 工作原理
 
@@ -130,6 +135,8 @@ hostc 只向外建立一条 WebSocket 连接，所以你的电脑不需要能从
 ## 参与开发
 
 欢迎提 Issue 和 Pull Request，详见 [CONTRIBUTING.zh-CN.md](./CONTRIBUTING.zh-CN.md)。
+
+如果 hostc 帮你省了时间，欢迎[点个 Star](https://github.com/akazwz/hostc)，让更多开发者发现它。
 
 ## License
 
