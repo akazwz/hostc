@@ -3,5 +3,11 @@
 	"useTabs": true,
 	"printWidth": 120,
 	"sortImports": true,
-	"ignorePatterns": ["pnpm-lock.yaml", "**/.cloudflare/**", "apps/web/file-routes.d.ts", "apps/web/content/**"]
+	"ignorePatterns": [
+		"pnpm-lock.yaml",
+		"**/.cloudflare/**",
+		"apps/web/file-routes.d.ts",
+		"packages/protocol/src/gen/**",
+		"apps/web/content/**"
+	]
 }

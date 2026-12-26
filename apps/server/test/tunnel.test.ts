@@ -1,28 +1,20 @@
 import {
+	encodeFrames,
 	CLOSE_PROTOCOL_ERROR,
 	CLOSE_REPLACED,
 	CLOSE_SHUTDOWN,
-	decodeClose,
-	decodeOpen,
-	decodeText,
-	decodeWindow,
-	encodeClose,
-	encodeText,
-	encodeWindow,
-	type Frame,
-	FrameType,
 	MAX_CHUNK_BYTES,
 	PING,
 	PONG,
+	RESPONSE_TIMEOUT_MS,
+	ResetCode,
 	STREAM_WINDOW_BYTES,
 	WINDOW_BUDGET_BYTES,
 	type WindowBudget,
-	type CreateTunnelResponse,
 } from "@hostc/protocol";
 import { env, evictDurableObject, runDurableObjectAlarm, runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
-import { tunnelIdFromHost } from "../src/index.ts";
 import { FREE_LIMITS } from "../src/limits.ts";
 import { API, connect, createTunnel, PROTOCOL, publicUrl, readAll } from "./helpers.ts";
 
@@ -32,15 +24,6 @@ function createFromSameClient(): Promise<Response> {
 		headers: { ...PROTOCOL, "cf-connecting-ip": "203.0.113.7" },
 	});
 }
-
-const createWith = async (body: unknown, ip: string): Promise<CreateTunnelResponse> =>
-	(
-		await SELF.fetch(`${API}/api/tunnels`, {
-			method: "POST",
-			headers: { ...PROTOCOL, "cf-connecting-ip": ip },
-			body: JSON.stringify(body),
-		})
-	).json();
 
 describe("tunnel API", () => {
 	it("requires the current protocol version", async () => {
@@ -61,18 +44,6 @@ describe("tunnel API", () => {
 		expect(tunnel.id).toMatch(/^[a-z2-9]{16}$/);
 		expect(tunnel.url).toBe(`https://${tunnel.id}.tunnel.test`);
 		expect(tunnel.connectUrl).toBe(`wss://api.test/api/tunnels/${tunnel.id}/connect`);
-	});
-
-	it("puts an allowed prefix in the URL, and the prefixed host reaches the same tunnel", async () => {
-		const named = await createWith({ prefix: "codex" }, "10.9.0.1");
-		expect(named.url).toBe(`https://codex-${named.id}.tunnel.test`);
-		expect(named.id).toMatch(/^[a-z2-9]{16}$/);
-		const other = await createWith({ prefix: "paypal" }, "10.9.0.2");
-		expect(other.url).toBe(`https://${other.id}.tunnel.test`);
-
-		expect(tunnelIdFromHost(`codex-${named.id}.tunnel.test`, "tunnel.test")).toBe(named.id);
-		expect(tunnelIdFromHost(`paypal-${named.id}.tunnel.test`, "tunnel.test")).toBeNull();
-		expect(tunnelIdFromHost("codex-.tunnel.test", "tunnel.test")).toBeNull();
 	});
 
 	it("rejects connects with a bad token", async () => {
@@ -98,6 +69,148 @@ describe("tunnel API", () => {
 });
 
 describe("public HTTP", () => {
+	it("waits for an answer as long as the upload gets on, and not longer", async () => {
+		const tunnel = await createTunnel();
+		const client = await connect(tunnel);
+		const pending = SELF.fetch(publicUrl(tunnel), { method: "POST", body: "hello" });
+		const { streamId } = await client.nextOf("open");
+		await client.nextOf("end");
+		/** What the timer does, after this long without progress. */
+		const check = (ms: number) =>
+			runInDurableObject(env.TUNNEL.getByName(tunnel.id), (instance) => {
+				const stream = (Reflect.get(instance, "http") as Map<number, object>).get(streamId) as object;
+				Reflect.set(stream, "lastProgress", Date.now() - ms);
+				(Reflect.get(stream, "checkProgress") as () => void)();
+			});
+		await check(RESPONSE_TIMEOUT_MS - 1000);
+		expect(client.frames.some(({ kind }) => kind.case === "reset")).toBe(false);
+		await check(RESPONSE_TIMEOUT_MS);
+		expect((await client.nextOf("reset")).value.code).toBe(ResetCode.TIMEOUT);
+		expect((await pending).status).toBe(504);
+	});
+
+	it("closes the connection when the client grants more than a window may hold", async () => {
+		const tunnel = await createTunnel();
+		const client = await connect(tunnel);
+		const pending = SELF.fetch(publicUrl(tunnel), { method: "POST", body: "hello" });
+		const { streamId } = await client.nextOf("open");
+		client.send(streamId, { case: "window", value: { bytes: 0xffff_ffff } });
+		await client.waitUntil(() => client.closed !== null);
+		expect(client.closed?.code).toBe(CLOSE_PROTOCOL_ERROR);
+		expect((await pending).status).toBe(502);
+	});
+
+	it("needs no body for a HEAD, whatever the client says", async () => {
+		const tunnel = await createTunnel();
+		const client = await connect(tunnel);
+		const pending = SELF.fetch(publicUrl(tunnel), { method: "HEAD" });
+		client.head((await client.nextOf("open")).streamId, { hasBody: true });
+		expect((await pending).status).toBe(200);
+	});
+
+	it.each([
+		["text other than the heartbeat", "hello"],
+		["a packet over 1 MiB", new Uint8Array(1024 * 1024 + 1)],
+	])("closes the connection on %s", async (_what, message) => {
+		const client = await connect(await createTunnel());
+		client.ws.send(message);
+		await client.waitUntil(() => client.closed !== null);
+		expect(client.closed?.code).toBe(CLOSE_PROTOCOL_ERROR);
+	});
+
+	it("takes a whole response in one packet", async () => {
+		const tunnel = await createTunnel();
+		const client = await connect(tunnel);
+		const pending = SELF.fetch(publicUrl(tunnel));
+		const { streamId } = await client.nextOf("open");
+		const header = { name: "content-length", value: new TextEncoder().encode("5") };
+		client.ws.send(
+			encodeFrames([
+				{ streamId, kind: { case: "head", value: { status: 200, headers: [header], hasBody: true } } },
+				{ streamId, kind: { case: "data", value: new TextEncoder().encode("hello") } },
+				{ streamId, kind: { case: "end", value: {} } },
+			]),
+		);
+		const response = await pending;
+		expect(await response.text()).toBe("hello");
+	});
+
+	it("fails a download that ends before its length", async () => {
+		const tunnel = await createTunnel();
+		const client = await connect(tunnel);
+		const pending = SELF.fetch(publicUrl(tunnel));
+		const { streamId } = await client.nextOf("open");
+		client.head(streamId, { headers: [["content-length", "10"]] });
+		const failed = expect((await pending).arrayBuffer()).rejects.toThrow();
+		client.send(streamId, { case: "data", value: new Uint8Array(5) });
+		client.send(streamId, { case: "end", value: {} });
+		await failed;
+		expect(client.closed).toBeNull();
+	});
+
+	it("tells the client when a visitor leaves in the middle of a download", async () => {
+		const tunnel = await createTunnel();
+		const client = await connect(tunnel);
+		const pending = SELF.fetch(publicUrl(tunnel));
+		const { streamId } = await client.nextOf("open");
+		client.head(streamId);
+		const reader = ((await pending).body as ReadableStream<Uint8Array>).getReader();
+		client.send(streamId, { case: "data", value: new Uint8Array(5) });
+		await reader.read();
+		await reader.cancel();
+		client.send(streamId, { case: "data", value: new Uint8Array(5) });
+		expect((await client.nextOf("reset")).streamId).toBe(streamId);
+	});
+
+	it("sends an upload on in large pieces", async () => {
+		const tunnel = await createTunnel();
+		const client = await connect(tunnel);
+		const size = 192 * 1024;
+		const pending = SELF.fetch(publicUrl(tunnel), { method: "POST", body: new Uint8Array(size).fill(7) });
+		const { streamId } = await client.nextOf("open");
+		let received = 0;
+		let frames = 0;
+		while (received < size) {
+			const { value } = await client.nextOf("data");
+			expect(value.every((byte) => byte === 7)).toBe(true);
+			received += value.byteLength;
+			frames += 1;
+		}
+		await client.nextOf("end");
+		// A default reader makes 48 of them.
+		expect(frames).toBeLessThan(12);
+		client.head(streamId, { status: 204, hasBody: false });
+		expect((await pending).status).toBe(204);
+	});
+
+	it("passes headers that are not ASCII on as UTF-8, both ways", async () => {
+		const tunnel = await createTunnel();
+		const client = await connect(tunnel);
+		const pending = SELF.fetch(publicUrl(tunnel), { headers: { "x-name": "caf\u00e9 你好" } });
+		const open = await client.nextOf("open");
+		const header = open.value.headers.find(({ name }) => name === "x-name");
+		expect(header?.value).toEqual(new TextEncoder().encode("caf\u00e9 你好"));
+		client.head(open.streamId, { hasBody: false, headers: [["x-name", "你好"]] });
+		expect((await pending).headers.get("x-name")).toBe("你好");
+	});
+
+	it.each([
+		[ResetCode.UNREACHABLE, 502, "Local server unavailable"],
+		[ResetCode.TIMEOUT, 504, "Local server timed out"],
+		[ResetCode.INVALID_RESPONSE, 502, "Local server sent an invalid response"],
+		// One this server doesn't know.
+		[99, 502, "Local server unavailable"],
+	])("tells a visitor why the client gave up (code %i)", async (code, status, error) => {
+		const tunnel = await createTunnel();
+		const client = await connect(tunnel);
+		const pending = SELF.fetch(publicUrl(tunnel));
+		const open = await client.nextOf("open");
+		client.send(open.streamId, { case: "reset", value: { code: code as ResetCode, reason: "" } });
+		const response = await pending;
+		expect(response.status).toBe(status);
+		expect(await response.json()).toMatchObject({ error });
+	});
+
 	it("shows not found and offline pages", async () => {
 		const missing = await SELF.fetch("https://abcdefghijkmnpqr.tunnel.test/", { headers: { accept: "text/html" } });
 		expect(missing.status).toBe(404);
@@ -119,15 +232,17 @@ describe("public HTTP", () => {
 		const pending = SELF.fetch(publicUrl(tunnel, "/hello?x=1"), {
 			headers: { "cf-connecting-ip": "1.2.3.4", cookie: "a=1", "x-custom": "yes" },
 		});
-		const open = await client.next((frame) => frame.type === FrameType.Open);
-		const request = decodeOpen(open.payload);
-		expect(request).toMatchObject({ method: "GET", path: "/hello?x=1", body: false });
-		const headers = Object.fromEntries(request.headers);
+		const open = await client.nextOf("open");
+		const request = open.value;
+		expect(request).toMatchObject({ method: "GET", path: "/hello?x=1", hasBody: false });
+		const headers = Object.fromEntries(
+			request.headers.map(({ name, value }) => [name, new TextDecoder().decode(value)]),
+		);
 		expect(headers).toMatchObject({ cookie: "a=1", "x-custom": "yes" });
 		expect(headers).not.toHaveProperty("host");
 		expect(headers).not.toHaveProperty("cf-connecting-ip");
 
-		client.head(open.stream, {
+		client.head(open.streamId, {
 			status: 201,
 			headers: [
 				["content-type", "text/plain"],
@@ -144,12 +259,12 @@ describe("public HTTP", () => {
 		// Send a full window, then wait for grants before sending more.
 		for (let index = 0; index < chunks; index += 1) {
 			if (index >= STREAM_WINDOW_BYTES / MAX_CHUNK_BYTES) {
-				const grant = await client.next((frame) => frame.type === FrameType.Window);
-				expect(decodeWindow(grant.payload)).toBe(MAX_CHUNK_BYTES);
+				const grant = await client.nextOf("window");
+				expect(grant.value.bytes).toBe(MAX_CHUNK_BYTES);
 			}
-			client.send(FrameType.Data, open.stream, chunk);
+			client.send(open.streamId, { case: "data", value: chunk });
 		}
-		client.send(FrameType.End, open.stream);
+		client.send(open.streamId, { case: "end", value: {} });
 		expect((await body).byteLength).toBe(chunks * MAX_CHUNK_BYTES);
 	});
 
@@ -159,25 +274,25 @@ describe("public HTTP", () => {
 		const size = STREAM_WINDOW_BYTES * 3;
 		const pending = SELF.fetch(publicUrl(tunnel, "/upload"), { method: "POST", body: new Uint8Array(size).fill(1) });
 
-		const open = await client.next((frame) => frame.type === FrameType.Open);
-		expect(decodeOpen(open.payload).body).toBe(true);
+		const open = await client.nextOf("open");
+		expect(open.value.hasBody).toBe(true);
 
 		let received = 0;
 		let granted = STREAM_WINDOW_BYTES;
 		while (received < size) {
-			const frame = await client.next((f) => f.stream === open.stream);
-			expect(frame.type).toBe(FrameType.Data);
-			received += frame.payload.byteLength;
+			const frame = await client.next((f) => f.streamId === open.streamId);
+			expect(frame.kind.case).toBe("data");
+			received += frame.kind.case === "data" ? frame.kind.value.byteLength : 0;
 			expect(received).toBeLessThanOrEqual(granted);
 			if (received === granted) {
-				client.send(FrameType.Window, open.stream, encodeWindow(STREAM_WINDOW_BYTES));
+				client.send(open.streamId, { case: "window", value: { bytes: STREAM_WINDOW_BYTES } });
 				granted += STREAM_WINDOW_BYTES;
 			}
 		}
-		const end = await client.next((f) => f.stream === open.stream);
-		expect(end.type).toBe(FrameType.End);
+		const end = await client.next((f) => f.streamId === open.streamId);
+		expect(end.kind.case).toBe("end");
 
-		client.head(open.stream, { status: 204, body: false });
+		client.head(open.streamId, { status: 204, hasBody: false });
 		expect((await pending).status).toBe(204);
 	});
 
@@ -185,8 +300,8 @@ describe("public HTTP", () => {
 		const tunnel = await createTunnel();
 		const client = await connect(tunnel);
 		const pending = SELF.fetch(publicUrl(tunnel));
-		const open = await client.next((frame) => frame.type === FrameType.Open);
-		client.head(open.stream);
+		const open = await client.nextOf("open");
+		client.head(open.streamId);
 		const body = readAll(await pending);
 
 		// Like the real client: send while there is credit, otherwise wait for a grant.
@@ -196,15 +311,15 @@ describe("public HTTP", () => {
 		let largestGrant = 0;
 		for (let sent = 0; sent < total; sent += chunk.byteLength) {
 			while (credit < chunk.byteLength) {
-				const grant = await client.next((frame) => frame.type === FrameType.Window);
-				const bytes = decodeWindow(grant.payload);
+				const grant = await client.nextOf("window");
+				const bytes = grant.value.bytes;
 				credit += bytes;
 				largestGrant = Math.max(largestGrant, bytes);
 			}
-			client.send(FrameType.Data, open.stream, chunk);
+			client.send(open.streamId, { case: "data", value: chunk });
 			credit -= chunk.byteLength;
 		}
-		client.send(FrameType.End, open.stream);
+		client.send(open.streamId, { case: "end", value: {} });
 		expect((await body).byteLength).toBe(total);
 		expect(largestGrant).toBeGreaterThan(MAX_CHUNK_BYTES);
 		expect(client.closed).toBeNull();
@@ -221,19 +336,20 @@ describe("public HTTP", () => {
 		const client = await connect(tunnel);
 		const visitor = new AbortController();
 		const pending = SELF.fetch(publicUrl(tunnel, "/slow"), { signal: visitor.signal });
-		const open = await client.next((frame) => frame.type === FrameType.Open);
+		const open = await client.nextOf("open");
 		visitor.abort();
 		await expect(pending).rejects.toThrow();
-		const reset = await client.next((frame) => frame.type === FrameType.Reset && frame.stream === open.stream);
-		expect(decodeText(reset.payload)).toBe("public client went away");
+		const reset = await client.nextOf("reset");
+		expect(reset.streamId).toBe(open.streamId);
+		expect(reset.value.reason).toBe("public client went away");
 	});
 
 	it("turns a client reset into a 502 without dropping the connection", async () => {
 		const tunnel = await createTunnel();
 		const client = await connect(tunnel);
 		const pending = SELF.fetch(publicUrl(tunnel), { headers: { accept: "text/html" } });
-		const open = await client.next((frame) => frame.type === FrameType.Open);
-		client.send(FrameType.Reset, open.stream, encodeText("connection refused"));
+		const open = await client.nextOf("open");
+		client.send(open.streamId, { case: "reset", value: { reason: "connection refused" } });
 		const response = await pending;
 		expect(response.status).toBe(502);
 		expect(await response.text()).toContain("Local server unavailable");
@@ -244,11 +360,11 @@ describe("public HTTP", () => {
 		const tunnel = await createTunnel();
 		const client = await connect(tunnel);
 		const pending = SELF.fetch(publicUrl(tunnel));
-		const open = await client.next((frame) => frame.type === FrameType.Open);
-		client.head(open.stream);
+		const open = await client.nextOf("open");
+		client.head(open.streamId);
 		const response = await pending;
 		const bodyFailed = expect(response.arrayBuffer()).rejects.toThrow("Tunnel offline");
-		client.send(FrameType.Data, open.stream, new Uint8Array(STREAM_WINDOW_BYTES + 1));
+		client.send(open.streamId, { case: "data", value: new Uint8Array(STREAM_WINDOW_BYTES + 1) });
 		await client.waitUntil(() => client.closed !== null);
 		expect(client.closed?.code).toBe(CLOSE_PROTOCOL_ERROR);
 		await bodyFailed;
@@ -258,10 +374,10 @@ describe("public HTTP", () => {
 		const tunnel = await createTunnel();
 		const client = await connect(tunnel);
 		const pending = SELF.fetch(publicUrl(tunnel));
-		const open = await client.next((frame) => frame.type === FrameType.Open);
-		client.send(FrameType.Head, open.stream, encodeText(JSON.stringify({ status: 600, headers: [], body: false })));
+		const open = await client.nextOf("open");
+		client.head(open.streamId, { status: 600, hasBody: false });
 		expect((await pending).status).toBe(502);
-		expect((await client.next((f) => f.stream === open.stream)).type).toBe(FrameType.Reset);
+		expect((await client.next((f) => f.streamId === open.streamId)).kind.case).toBe("reset");
 		expect(client.closed).toBeNull();
 	});
 
@@ -269,10 +385,10 @@ describe("public HTTP", () => {
 		const tunnel = await createTunnel();
 		const client = await connect(tunnel);
 		const pending = SELF.fetch(publicUrl(tunnel));
-		const open = await client.next((frame) => frame.type === FrameType.Open);
-		client.head(open.stream, { headers: [["bad name", "x"]] });
+		const open = await client.nextOf("open");
+		client.head(open.streamId, { headers: [["bad name", "x"]] });
 		expect((await pending).status).toBe(502);
-		expect((await client.next((f) => f.stream === open.stream)).type).toBe(FrameType.Reset);
+		expect((await client.next((f) => f.streamId === open.streamId)).kind.case).toBe("reset");
 		expect(client.closed).toBeNull();
 	});
 
@@ -280,9 +396,9 @@ describe("public HTTP", () => {
 		const tunnel = await createTunnel();
 		const client = await connect(tunnel);
 		const pending = SELF.fetch(publicUrl(tunnel));
-		const open = await client.next((frame) => frame.type === FrameType.Open);
-		client.head(open.stream, {
-			body: false,
+		const open = await client.nextOf("open");
+		client.head(open.streamId, {
+			hasBody: false,
 			headers: [
 				["set-cookie", "a=1; Domain =tunnel.test; Path=/"],
 				["set-cookie", "b=2;DOMAIN=.tunnel.test;HttpOnly"],
@@ -297,10 +413,10 @@ describe("public HTTP", () => {
 		const client = await connect(tunnel);
 		const request = async () => {
 			const pending = SELF.fetch(publicUrl(tunnel));
-			const open = await client.next((frame) => frame.type === FrameType.Open);
-			client.head(open.stream, { body: false });
+			const open = await client.nextOf("open");
+			client.head(open.streamId, { hasBody: false });
 			await pending;
-			return open.stream;
+			return open.streamId;
 		};
 		const first = await request();
 		await evictDurableObject(env.TUNNEL.getByName(tunnel.id), { webSockets: "hibernate" });
@@ -311,9 +427,9 @@ describe("public HTTP", () => {
 		const tunnel = await createTunnel();
 		const client = await connect(tunnel);
 		const pending = SELF.fetch(publicUrl(tunnel));
-		const open = await client.next((frame) => frame.type === FrameType.Open);
-		client.head(open.stream, { headers: [["content-encoding", "gzip"]] });
-		client.send(FrameType.End, open.stream);
+		const open = await client.nextOf("open");
+		client.head(open.streamId, { headers: [["content-encoding", "gzip"]] });
+		client.send(open.streamId, { case: "end", value: {} });
 		const response = await pending;
 		expect(response.headers.get("content-encoding")).toBe("gzip");
 	});
@@ -325,9 +441,9 @@ async function openWebSocket() {
 	const pending = SELF.fetch(publicUrl(tunnel, "/ws"), {
 		headers: { upgrade: "websocket", "sec-websocket-protocol": "chat, other" },
 	});
-	const open = await client.next((frame) => frame.type === FrameType.Open);
-	expect(decodeOpen(open.payload).websocket).toEqual(["chat", "other"]);
-	client.head(open.stream, { status: 101, body: false, protocol: "chat" });
+	const open = await client.nextOf("open");
+	expect(open.value.websocket?.protocols).toEqual(["chat", "other"]);
+	client.head(open.streamId, { status: 101, hasBody: false, websocketProtocol: "chat" });
 	const response = await pending;
 	expect(response.status).toBe(101);
 	expect(response.headers.get("sec-websocket-protocol")).toBe("chat");
@@ -338,7 +454,7 @@ async function openWebSocket() {
 	socket.addEventListener("message", (event) => {
 		received.push(event.data as string | ArrayBuffer);
 	});
-	return { tunnel, client, socket, stream: open.stream, received };
+	return { tunnel, client, socket, stream: open.streamId, received };
 }
 
 describe("public WebSockets", () => {
@@ -348,11 +464,11 @@ describe("public WebSockets", () => {
 		const pending = SELF.fetch(publicUrl(tunnel, "/ws"), {
 			headers: { upgrade: "websocket", "sec-websocket-protocol": "chat" },
 		});
-		const open = await client.next((frame) => frame.type === FrameType.Open);
-		client.head(open.stream, {
+		const open = await client.nextOf("open");
+		client.head(open.streamId, {
 			status: 101,
-			body: false,
-			protocol: "chat",
+			hasBody: false,
+			websocketProtocol: "chat",
 			headers: [
 				["set-cookie", "session=abc; Domain=localhost; Path=/; HttpOnly"],
 				["set-cookie", "theme=dark; Path=/"],
@@ -385,8 +501,8 @@ describe("public WebSockets", () => {
 		const pending = SELF.fetch(publicUrl(tunnel, "/ws"), {
 			headers: { upgrade: "websocket", "sec-websocket-protocol": "chat" },
 		});
-		const open = await client.next((frame) => frame.type === FrameType.Open);
-		client.head(open.stream, { status: 101, body: false, headers: [["sec-websocket-protocol", "other"]] });
+		const open = await client.nextOf("open");
+		client.head(open.streamId, { status: 101, hasBody: false, headers: [["sec-websocket-protocol", "other"]] });
 		const response = await pending;
 		expect(response.status).toBe(101);
 		expect(response.headers.get("sec-websocket-protocol")).toBeNull();
@@ -401,10 +517,10 @@ describe("public WebSockets", () => {
 		// Accepted and rejected upgrades alike.
 		for (const status of [101, 403]) {
 			const pending = SELF.fetch(publicUrl(tunnel, "/ws"), { headers: { upgrade: "websocket" } });
-			const open = await client.next((frame) => frame.type === FrameType.Open);
-			client.head(open.stream, { status, body: false, headers: [["x-app", "a\nb"]] });
+			const open = await client.nextOf("open");
+			client.head(open.streamId, { status, hasBody: false, headers: [["x-app", "a\nb"]] });
 			expect((await pending).status).toBe(502);
-			expect((await client.next((f) => f.stream === open.stream)).type).toBe(FrameType.Reset);
+			expect((await client.next((f) => f.streamId === open.streamId)).kind.case).toBe("reset");
 		}
 		expect(client.closed).toBeNull();
 		expect(
@@ -417,26 +533,26 @@ describe("public WebSockets", () => {
 
 		socket.send("hi");
 		socket.send(new Uint8Array([1, 2, 3]));
-		expect(decodeText((await client.next((f) => f.type === FrameType.Text)).payload)).toBe("hi");
-		expect([...(await client.next((f) => f.type === FrameType.Data)).payload]).toEqual([1, 2, 3]);
+		expect((await client.nextOf("text")).value).toBe("hi");
+		expect([...(await client.nextOf("binary")).value]).toEqual([1, 2, 3]);
 
-		client.send(FrameType.Text, stream, encodeText("hello"));
-		client.send(FrameType.Data, stream, new Uint8Array([9]));
+		client.send(stream, { case: "text", value: "hello" });
+		client.send(stream, { case: "binary", value: new Uint8Array([9]) });
 		await client.waitUntil(() => received.length === 2);
 		expect(received[0]).toBe("hello");
 		expect([...new Uint8Array(received[1] as ArrayBuffer)]).toEqual([9]);
 
 		socket.close(4321, "bye");
-		const end = await client.next((f) => f.type === FrameType.End);
-		expect(decodeClose(end.payload)).toEqual({ code: 4321, reason: "bye" });
+		const end = await client.nextOf("close");
+		expect(end.value).toMatchObject({ code: 4321, reason: "bye" });
 	});
 
 	it("relays the words ping and pong instead of answering them", async () => {
 		// The heartbeat auto-response applies to every socket of the object, visitors' included.
 		const { client, socket, stream, received } = await openWebSocket();
 		socket.send("ping");
-		expect(decodeText((await client.next((f) => f.type === FrameType.Text)).payload)).toBe("ping");
-		client.send(FrameType.Text, stream, encodeText("pong"));
+		expect((await client.nextOf("text")).value).toBe("ping");
+		client.send(stream, { case: "text", value: "pong" });
 		await client.waitUntil(() => received.length === 1);
 		expect(received).toEqual(["pong"]);
 	});
@@ -444,7 +560,7 @@ describe("public WebSockets", () => {
 	it("forwards a local close to the public socket", async () => {
 		const { client, socket, stream } = await openWebSocket();
 		const closed = new Promise<CloseEvent>((resolve) => socket.addEventListener("close", resolve));
-		client.send(FrameType.End, stream, encodeClose({ code: 4000, reason: "done" }));
+		client.send(stream, { case: "close", value: { code: 4000, reason: "done" } });
 		const event = await closed;
 		expect(event.code).toBe(4000);
 	});
@@ -463,8 +579,8 @@ describe("public WebSockets", () => {
 		const tunnel = await createTunnel();
 		const client = await connect(tunnel);
 		const pending = SELF.fetch(publicUrl(tunnel, "/ws"), { headers: { upgrade: "websocket" } });
-		const open = await client.next((frame) => frame.type === FrameType.Open);
-		client.head(open.stream, { status: 403, body: false });
+		const open = await client.nextOf("open");
+		client.head(open.streamId, { status: 403, hasBody: false });
 		expect((await pending).status).toBe(403);
 	});
 
@@ -473,15 +589,15 @@ describe("public WebSockets", () => {
 		await evictDurableObject(env.TUNNEL.getByName(tunnel.id), { webSockets: "hibernate" });
 
 		socket.send("after");
-		expect(decodeText((await client.next((f) => f.type === FrameType.Text)).payload)).toBe("after");
-		client.send(FrameType.Text, stream, encodeText("back"));
+		expect((await client.nextOf("text")).value).toBe("after");
+		client.send(stream, { case: "text", value: "back" });
 		await client.waitUntil(() => received.includes("back"));
 
 		// New streams do not reuse the id of the open WebSocket.
 		const pending = SELF.fetch(publicUrl(tunnel));
-		const open = await client.next((frame) => frame.type === FrameType.Open);
-		expect(open.stream).toBeGreaterThan(stream);
-		client.head(open.stream, { body: false });
+		const open = await client.nextOf("open");
+		expect(open.streamId).toBeGreaterThan(stream);
+		client.head(open.streamId, { hasBody: false });
 		expect((await pending).status).toBe(200);
 	});
 });
@@ -491,8 +607,8 @@ async function fill() {
 	const tunnel = await createTunnel();
 	const client = await connect(tunnel);
 	const upgrade = SELF.fetch(publicUrl(tunnel, "/hmr"), { headers: { upgrade: "websocket" } });
-	const socketOpen = await client.next((frame) => frame.type === FrameType.Open);
-	client.head(socketOpen.stream, { status: 101, body: false });
+	const socketOpen = await client.nextOf("open");
+	client.head(socketOpen.streamId, { status: 101, hasBody: false });
 	const socket = (await upgrade).webSocket as WebSocket;
 	socket.accept();
 
@@ -501,7 +617,7 @@ async function fill() {
 	);
 	const opens = [];
 	for (let index = 0; index < requests.length; index += 1) {
-		opens.push(await client.next((frame) => frame.type === FrameType.Open, 10_000));
+		opens.push(await client.nextOf("open", 10_000));
 	}
 	const done = async () => {
 		client.ws.close(1001, "test over");
@@ -540,11 +656,11 @@ describe("error counts", () => {
 		const writes = spyOnErrors(tunnel.id);
 		await writes.ready;
 		const pending = SELF.fetch(publicUrl(tunnel));
-		const open = await client.next((frame) => frame.type === FrameType.Open);
-		client.head(open.stream);
+		const open = await client.nextOf("open");
+		client.head(open.streamId);
 		const response = await pending;
 		const bodyFailed = expect(response.arrayBuffer()).rejects.toThrow("Tunnel offline");
-		client.send(FrameType.Data, open.stream, new Uint8Array(STREAM_WINDOW_BYTES + 1));
+		client.send(open.streamId, { case: "data", value: new Uint8Array(STREAM_WINDOW_BYTES + 1) });
 		await bodyFailed;
 
 		expect(writes.points).toEqual([{ blobs: ["Tunnel offline"], indexes: ["Tunnel offline"] }]);
@@ -556,15 +672,15 @@ describe("busy tunnels", () => {
 		const { tunnel, client, requests, opens, done } = await fill();
 		const extra = SELF.fetch(publicUrl(tunnel, "/extra"));
 		await expect.poll(() => waitingCount(tunnel.id)).toBe(1);
-		expect(client.frames.some((frame) => frame.type === FrameType.Open)).toBe(false);
+		expect(client.frames.some((frame) => frame.kind.case === "open")).toBe(false);
 
-		// OPEN frames arrive in whatever order the requests reached the tunnel.
-		const first = opens[0] as Frame;
-		client.head(first.stream, { status: 204, body: false });
-		expect((await requests[Number(decodeOpen(first.payload).path.slice("/m/".length))])?.status).toBe(204);
-		const open = await client.next((frame) => frame.type === FrameType.Open);
-		expect(decodeOpen(open.payload).path).toBe("/extra");
-		client.head(open.stream, { status: 204, body: false });
+		// The requests arrive in whatever order they reached the tunnel.
+		const first = opens[0] as (typeof opens)[number];
+		client.head(first.streamId, { status: 204, hasBody: false });
+		expect((await requests[Number(first.value.path.slice("/m/".length))])?.status).toBe(204);
+		const open = await client.nextOf("open");
+		expect(open.value.path).toBe("/extra");
+		client.head(open.streamId, { status: 204, hasBody: false });
 		expect((await extra).status).toBe(204);
 		await done();
 	}, 30_000);
@@ -575,9 +691,9 @@ describe("busy tunnels", () => {
 		await expect.poll(() => waitingCount(tunnel.id)).toBe(1);
 
 		socket.close(1000, "page closed");
-		const open = await client.next((frame) => frame.type === FrameType.Open);
-		expect(decodeOpen(open.payload).path).toBe("/extra");
-		client.head(open.stream, { status: 204, body: false });
+		const open = await client.nextOf("open");
+		expect(open.value.path).toBe("/extra");
+		client.head(open.streamId, { status: 204, hasBody: false });
 		expect((await extra).status).toBe(204);
 		await done();
 	}, 30_000);
@@ -618,8 +734,8 @@ describe("connection lifecycle", () => {
 
 		const second = await connect(tunnel);
 		const pending = SELF.fetch(publicUrl(tunnel));
-		const open = await second.next((frame) => frame.type === FrameType.Open);
-		second.head(open.stream, { body: false });
+		const open = await second.nextOf("open");
+		second.head(open.streamId, { hasBody: false });
 		expect((await pending).status).toBe(200);
 	});
 

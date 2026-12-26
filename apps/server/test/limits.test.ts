@@ -1,4 +1,4 @@
-import { CLOSE_LIMIT_REACHED, encodeText, FrameType } from "@hostc/protocol";
+import { CLOSE_LIMIT_REACHED } from "@hostc/protocol";
 import { env, evictDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
@@ -14,13 +14,13 @@ async function openWithLimits(overrides: Partial<TunnelLimits>) {
 
 async function openPublicWs(tunnel: Awaited<ReturnType<typeof createTunnel>>, client: FakeClient, path = "/ws") {
 	const upgrade = SELF.fetch(publicUrl(tunnel, path), { headers: { upgrade: "websocket" } });
-	const open = await client.next((frame) => frame.type === FrameType.Open);
-	client.head(open.stream, { status: 101, body: false });
+	const open = await client.nextOf("open");
+	client.head(open.streamId, { status: 101, hasBody: false });
 	const response = await upgrade;
 	expect(response.status).toBe(101);
 	const ws = response.webSocket as WebSocket;
 	ws.accept();
-	return { stream: open.stream, ws };
+	return { stream: open.streamId, ws };
 }
 
 describe("tunnel limits", () => {
@@ -36,7 +36,7 @@ describe("tunnel limits", () => {
 
 		// Closing one slot lets another public WebSocket connect right away.
 		first.ws.close(1000, "bye");
-		await client.next((frame) => frame.type === FrameType.End && frame.stream === first.stream);
+		await client.next((frame) => frame.kind.case === "close" && frame.streamId === first.stream);
 		const replacement = await openPublicWs(tunnel, client, "/ws/4");
 
 		second.ws.close(1000, "bye");
@@ -48,14 +48,21 @@ describe("tunnel limits", () => {
 		const { tunnel, client } = await openWithLimits({ maxPublicWebSocketConnections: 2 });
 		const first = await openPublicWs(tunnel, client, "/ws/1");
 		first.ws.close(1000, "bye");
-		await client.next((frame) => frame.type === FrameType.End && frame.stream === first.stream);
+		await client.next((frame) => frame.kind.case === "close" && frame.streamId === first.stream);
 
 		const second = await openPublicWs(tunnel, client, "/ws/2");
 		second.ws.close(1000, "bye");
-		await client.next((frame) => frame.type === FrameType.End && frame.stream === second.stream);
+		await client.next((frame) => frame.kind.case === "close" && frame.streamId === second.stream);
 
-		const third = await SELF.fetch(publicUrl(tunnel, "/ws/3"), { headers: { upgrade: "websocket" } });
-		expect(third.status).toBe(429);
+		// One the local server turns down doesn't count: a page whose server is down keeps trying.
+		const refused = SELF.fetch(publicUrl(tunnel, "/ws/refused"), { headers: { upgrade: "websocket" } });
+		client.send((await client.nextOf("open")).streamId, { case: "reset", value: {} });
+		expect((await refused).status).toBe(502);
+		expect(client.closed).toBeNull();
+
+		const third = SELF.fetch(publicUrl(tunnel, "/ws/3"), { headers: { upgrade: "websocket" } });
+		client.head((await client.nextOf("open")).streamId, { status: 101, hasBody: false });
+		expect((await third).status).toBe(429);
 		await client.waitUntil(() => client.closed !== null);
 		expect(client.closed?.code).toBe(CLOSE_LIMIT_REACHED);
 		expect(client.closed?.reason).toContain("WebSocket connection limit");
@@ -71,12 +78,12 @@ describe("tunnel limits", () => {
 
 		// Message 1: public -> client
 		ws.send("one");
-		await client.next((frame) => frame.type === FrameType.Text && frame.stream === stream);
+		await client.next((frame) => frame.kind.case === "text" && frame.streamId === stream);
 		// Message 2: client -> public
 		const received = new Promise<string>((resolve) => {
 			ws.addEventListener("message", (event) => resolve(String(event.data)), { once: true });
 		});
-		client.send(FrameType.Text, stream, encodeText("two"));
+		client.send(stream, { case: "text", value: "two" });
 		expect(await received).toBe("two");
 
 		// Hibernate the Durable Object and verify the counter survived.
@@ -90,7 +97,7 @@ describe("tunnel limits", () => {
 
 		// Message 3: still within limit.
 		second.ws.send("three");
-		await reconnected.next((frame) => frame.type === FrameType.Text && frame.stream === second.stream);
+		await reconnected.next((frame) => frame.kind.case === "text" && frame.streamId === second.stream);
 		expect(reconnected.closed).toBeNull();
 
 		// Message 4: exceeds maxPublicWebSocketMessages (3).
@@ -105,7 +112,7 @@ describe("tunnel limits", () => {
 		const { stream, ws } = await openPublicWs(tunnel, client, "/ws");
 
 		ws.send(new Uint8Array(60));
-		await client.next((frame) => frame.type === FrameType.Data && frame.stream === stream);
+		await client.next((frame) => frame.kind.case === "binary" && frame.streamId === stream);
 		expect(client.closed).toBeNull();
 
 		ws.send(new Uint8Array(60));
@@ -114,44 +121,50 @@ describe("tunnel limits", () => {
 		expect(client.closed?.reason).toContain("WebSocket transfer limit");
 	});
 
-	it("terminates public WebSocket floods via the 10-second burst rate limiter without affecting HTTP", async () => {
+	it("closes a public WebSocket that floods the tunnel, and nothing else", async () => {
 		const { tunnel, client } = await openWithLimits({ maxPublicWebSocketMessagesPer10s: 3 });
 
 		// HTTP responses do not count toward the public WebSocket burst limit.
 		for (let i = 0; i < 4; i += 1) {
 			const pending = SELF.fetch(publicUrl(tunnel, `/http/${i}`));
-			const open = await client.next((frame) => frame.type === FrameType.Open);
-			client.head(open.stream, { status: 200, body: true });
-			client.send(FrameType.Data, open.stream, encodeText("chunk"));
-			client.send(FrameType.End, open.stream);
+			const open = await client.nextOf("open");
+			client.head(open.streamId, { status: 200, hasBody: true });
+			client.send(open.streamId, { case: "data", value: new TextEncoder().encode("chunk") });
+			client.send(open.streamId, { case: "end", value: {} });
 			const res = await pending;
 			expect(res.status).toBe(200);
 			await readAll(res);
 		}
 		expect(client.closed).toBeNull();
 
-		// Bursting 4 public WS messages immediately breaches maxPublicWebSocketMessagesPer10s = 3.
-		const { ws } = await openPublicWs(tunnel, client, "/proxy");
-		for (let i = 0; i < 4; i += 1) {
+		const other = await openPublicWs(tunnel, client, "/other");
+		const { stream, ws } = await openPublicWs(tunnel, client, "/flood");
+		const closed = new Promise<number>((resolve) => ws.addEventListener("close", (event) => resolve(event.code)));
+		for (let i = 0; i < 10; i += 1) {
 			ws.send(`m${i}`);
 		}
-		await client.waitUntil(() => client.closed !== null);
-		expect(client.closed?.code).toBe(CLOSE_LIMIT_REACHED);
-		expect(client.closed?.reason).toContain("rate limit");
+		expect(await closed).toBe(1008);
+		const close = await client.nextOf("close");
+		expect(close.streamId).toBe(stream);
+		expect(close.value.code).toBe(1008);
+		expect(client.frames.filter(({ kind }) => kind.case === "text").length).toBe(3);
+
+		other.ws.send("still here");
+		await client.next((frame) => frame.streamId === other.stream && frame.kind.case === "text");
+		expect(client.closed).toBeNull();
 	});
 
 	it("terminates when total HTTP requests exceed maxRequests without jumping across hibernations", async () => {
 		const { tunnel, client } = await openWithLimits({ maxRequests: 3 });
 
 		for (let i = 0; i < 3; i += 1) {
-			// Evicting before each request forces stream ids to advance by STREAM_ID_BLOCK (1024),
-			// which must NOT count as 1024 requests.
+			// The count, which is also the stream id, must survive this without gaps.
 			if (i > 0) {
 				await evictDurableObject(env.TUNNEL.getByName(tunnel.id));
 			}
 			const pending = SELF.fetch(publicUrl(tunnel, `/r/${i}`));
-			const open = await client.next((frame) => frame.type === FrameType.Open);
-			client.head(open.stream, { status: 204, body: false });
+			const open = await client.nextOf("open");
+			client.head(open.streamId, { status: 204, hasBody: false });
 			expect((await pending).status).toBe(204);
 		}
 		expect(client.closed).toBeNull();
@@ -166,9 +179,9 @@ describe("tunnel limits", () => {
 	it("terminates when total HTTP transfer bytes exceed maxBytes", async () => {
 		const { tunnel, client } = await openWithLimits({ maxBytes: 128 });
 		const pending = SELF.fetch(publicUrl(tunnel, "/download"));
-		const open = await client.next((frame) => frame.type === FrameType.Open);
-		client.head(open.stream, { status: 200, body: true });
-		client.send(FrameType.Data, open.stream, new Uint8Array(200));
+		const open = await client.nextOf("open");
+		client.head(open.streamId, { status: 200, hasBody: true });
+		client.send(open.streamId, { case: "data", value: new Uint8Array(200) });
 
 		const response = await pending;
 		await expect(readAll(response)).rejects.toThrow();
@@ -180,11 +193,11 @@ describe("tunnel limits", () => {
 	it("terminates when total DO frames exceed maxTotalFrames", async () => {
 		const { tunnel, client } = await openWithLimits({ maxTotalFrames: 2 });
 		const pending = SELF.fetch(publicUrl(tunnel, "/frames"));
-		const open = await client.next((frame) => frame.type === FrameType.Open);
-		// Frame 1 (HEAD), Frame 2 (DATA), Frame 3 (END -> breaches maxTotalFrames = 2).
-		client.head(open.stream, { status: 200, body: true });
-		client.send(FrameType.Data, open.stream, encodeText("hi"));
-		client.send(FrameType.End, open.stream);
+		const open = await client.nextOf("open");
+		// Frame 1 (head), frame 2 (data), frame 3 (end -> breaches maxTotalFrames = 2).
+		client.head(open.streamId, { status: 200, hasBody: true });
+		client.send(open.streamId, { case: "data", value: new TextEncoder().encode("hi") });
+		client.send(open.streamId, { case: "end", value: {} });
 
 		const response = await pending;
 		await readAll(response).catch(() => {});
@@ -209,7 +222,7 @@ describe("tunnel limits", () => {
 		expect(FREE_LIMITS.maxRequests).toBe(100_000);
 		expect(FREE_LIMITS.maxTotalFrames).toBe(500_000);
 		expect(FREE_LIMITS.maxPublicWebSockets).toBe(16);
-		expect(FREE_LIMITS.maxPublicWebSocketConnections).toBe(300);
+		expect(FREE_LIMITS.maxPublicWebSocketConnections).toBe(2_000);
 		expect(FREE_LIMITS.maxPublicWebSocketMessages).toBe(50_000);
 		expect(FREE_LIMITS.maxPublicWebSocketBytes).toBe(1024 * 1024 * 1024);
 		expect(FREE_LIMITS.maxPublicWebSocketMessagesPer10s).toBe(2_000);

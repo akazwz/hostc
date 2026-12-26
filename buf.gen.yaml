@@ -1,0 +1,11 @@
+# `pnpm gen` writes the code for proto/. Run it after every change there and commit the result.
+version: v2
+clean: true
+plugins:
+  # Keep the version in step with @bufbuild/protobuf in packages/protocol.
+  - remote: buf.build/bufbuild/es:v2.17.0
+    out: packages/protocol/src/gen
+    # Not `ts`: its enums are not erasable syntax, which this repository requires.
+    opt:
+      - target=js+dts
+      - import_extension=js

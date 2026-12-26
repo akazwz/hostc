@@ -1,11 +1,22 @@
-import { CLOSE_SHUTDOWN, decodeText, FrameType, TUNNEL_ID_ALPHABET } from "@hostc/protocol";
+import { CLOSE_SHUTDOWN, TUNNEL_ID_ALPHABET } from "@hostc/protocol";
 import { env, runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
+import { TUNNEL_MISSING_HEADER } from "../src/headers.ts";
+import { networkOf } from "../src/index.ts";
 import { locationHintFromCf } from "../src/location.ts";
 import { createTunnelId, verifyTunnelId } from "../src/token.ts";
-import { TUNNEL_MISSING_HEADER } from "../src/tunnel.ts";
 import { connect, createTunnel, PROTOCOL, publicUrl } from "./helpers.ts";
+
+describe("networkOf", () => {
+	it("takes the addresses one IPv6 user has for one", () => {
+		expect(networkOf("203.0.113.7")).toBe("203.0.113.7");
+		expect(networkOf("2001:db8:1:2:aaaa::1")).toBe("2001:db8:1:2");
+		expect(networkOf("2001:0DB8:0001:0002:bbbb:0:0:9")).toBe("2001:db8:1:2");
+		expect(networkOf("2001:db8::1")).toBe("2001:db8:0:0");
+		expect(networkOf("::1")).toBe("0:0:0:0");
+	});
+});
 
 describe("locationHintFromCf", () => {
 	it("places mainland China and northeast Asia in apac-ne", () => {
@@ -66,10 +77,10 @@ describe("authenticated tunnel ids and expired 404 cache", () => {
 
 		// A local server returning 404 — even attempting to spoof the internal missing header — must not trigger negative caching.
 		const pendingNotFound = SELF.fetch(publicUrl(tunnel, "/missing"));
-		const firstOpen = await client.next((frame) => frame.type === FrameType.Open);
-		client.head(firstOpen.stream, {
+		const firstOpen = await client.nextOf("open");
+		client.head(firstOpen.streamId, {
 			status: 404,
-			body: false,
+			hasBody: false,
 			headers: [
 				["content-type", "text/plain"],
 				[TUNNEL_MISSING_HEADER, "1"],
@@ -81,8 +92,8 @@ describe("authenticated tunnel ids and expired 404 cache", () => {
 
 		// The tunnel still reaches the local server immediately afterwards.
 		const pendingOk = SELF.fetch(publicUrl(tunnel, "/ok"));
-		const secondOpen = await client.next((frame) => frame.type === FrameType.Open);
-		client.head(secondOpen.stream, { status: 200, body: false });
+		const secondOpen = await client.nextOf("open");
+		client.head(secondOpen.streamId, { status: 200, hasBody: false });
 		expect((await pendingOk).status).toBe(200);
 
 		client.ws.close(CLOSE_SHUTDOWN);
@@ -131,12 +142,13 @@ describe("WebSocket upgrade cancellation", () => {
 			headers: { upgrade: "websocket" },
 			signal: visitor.signal,
 		});
-		const open = await client.next((frame) => frame.type === FrameType.Open);
+		const open = await client.nextOf("open");
 		visitor.abort();
 		await expect(pending).rejects.toThrow();
 
-		const reset = await client.next((frame) => frame.type === FrameType.Reset && frame.stream === open.stream);
-		expect(decodeText(reset.payload)).toBe("public client went away");
+		const reset = await client.nextOf("reset");
+		expect(reset.streamId).toBe(open.streamId);
+		expect(reset.value.reason).toBe("public client went away");
 
 		const pendingSize = await runInDurableObject(
 			env.TUNNEL.getByName(tunnel.id),

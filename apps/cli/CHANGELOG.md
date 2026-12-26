@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.4.0
+
+- Protocol version 7: the messages between the CLI and the server are now defined in one Protocol Buffers file,
+  `proto/hostc/v7/frame.proto`, so that a server can be written in any language. Older CLIs are asked to update.
+- Headers that are not plain ASCII, such as a file name in Chinese, now reach the other side intact.
+- Uploads through a tunnel are much faster, large ones most of all: the server sent them on in pieces of 4 KiB, now of up
+  to 64 KiB.
+- Small responses take one message instead of three, so pages with many files load faster.
+- Downloads keep their `Content-Length`, so browsers show how far they are.
+- A request no longer fails with 502 when your local server closes an idle connection at the moment it is used.
+- Fixed: the body of a `DELETE`, `GET` or `OPTIONS` sent without a length could reach your local server as if it were a
+  separate request.
+- Fixed: a visitor who sent messages very fast over one WebSocket could end the whole tunnel. Now only that WebSocket
+  closes.
+- Uploads may take longer than 2 minutes. The 2 minutes for an answer now start when the upload is through.
+- A slow upload no longer makes a healthy connection look dead.
+- Failed requests are printed with the reason, such as `connect ECONNREFUSED`.
+- A page of a dev server that is down keeps trying to connect. That no longer uses up the tunnel, which may now open
+  2000 WebSockets in its lifetime instead of 300.
+- Requires Node.js 22.13 or later. Older versions printed color codes into files and pipes.
+- When your local server sends a response that can't be passed on, the visitor's error page says so.
+
 ## 2.3.0
 
 - Removed `hostc codex` and its `--here` option. It was an experiment that hardly anyone used, and its link

@@ -56,14 +56,34 @@ describe("HTTP", () => {
 		expect(seen["x-test"]).toBe("yes");
 	});
 
+	it("keeps headers that are not ASCII, both ways", async () => {
+		// Node hands over the bytes of a header one per character.
+		const bytes = Buffer.from("café 你好").toString("latin1");
+		const response = await publicRequest("/echo-name", { headers: { "x-name": bytes } });
+		expect(response.status).toBe(200);
+		expect(response.body.toString("latin1")).toBe(bytes);
+		expect(response.headers["x-name"]).toBe(bytes);
+	});
+
 	it("uploads large bodies intact", async () => {
 		const body = randomBytes(5 * 1024 * 1024);
 		const response = await publicRequest("/hash", { method: "POST", body });
 		expect(response.body.toString()).toBe(sha256(body));
 	});
 
+	it.each(["DELETE", "OPTIONS", "POST"])("keeps the body of a %s without a length in its request", async (method) => {
+		const body = Buffer.from("GET /inside HTTP/1.1\r\nHost: localhost\r\n\r\n");
+		const headers = { "transfer-encoding": "chunked" };
+		const response = await publicRequest("/hash", { method, headers, body });
+		expect(response.body.toString()).toBe(sha256(body));
+		await publicRequest("/");
+		expect(seen).not.toContain("/inside");
+	});
+
 	it("downloads large bodies intact", async () => {
 		const response = await publicRequest("/download");
+		// Browsers need it to show how far a download is.
+		expect(response.headers["content-length"]).toBe(String(download.byteLength));
 		expect(response.body.byteLength).toBe(download.byteLength);
 		expect(sha256(response.body)).toBe(sha256(download));
 	});
@@ -97,7 +117,9 @@ describe("HTTP", () => {
 	});
 
 	it("fails only the request when the local server sends an invalid status", async () => {
-		expect((await publicRequest("/bad-status")).status).toBe(502);
+		const bad = await publicRequest("/bad-status");
+		expect(bad.status).toBe(502);
+		expect(bad.body.toString()).toContain("Local server sent an invalid response");
 		expect((await publicRequest("/echo-headers")).status).toBe(200);
 	});
 
@@ -236,7 +258,8 @@ function startCli(target: string): Cli {
 	// FORCE_COLOR would override NO_COLOR and wrap the printed URL in escape codes.
 	const { FORCE_COLOR: _forceColor, ...env } = process.env;
 	const child = spawn(
-		process.execPath,
+		// CI runs the CLI on the oldest Node.js it supports; the development server needs a newer one.
+		process.env.HOSTC_TEST_NODE ?? process.execPath,
 		[CLI_ENTRY ?? "dist/hostc.mjs", target, "--server", `http://127.0.0.1:${serverPort}`],
 		{
 			cwd: CLI_DIR,
@@ -295,12 +318,20 @@ function stopServer(): void {
 	}
 }
 
+/** The path of every request the local server got. */
+const seen: string[] = [];
+
 function startOrigin(): Promise<http.Server> {
 	const server = http.createServer((request, response) => {
 		const url = request.url ?? "/";
+		seen.push(url);
 		if (url.startsWith("/echo-headers")) {
 			response.setHeader("content-type", "application/json");
 			response.end(JSON.stringify({ url, ...request.headers }));
+		} else if (url === "/echo-name") {
+			const name = String(request.headers["x-name"]);
+			response.setHeader("x-name", name);
+			response.end(name, "latin1");
 		} else if (url === "/hash") {
 			const hash = createHash("sha256");
 			request.on("data", (chunk: Buffer) => hash.update(chunk));

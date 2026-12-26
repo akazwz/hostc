@@ -3,6 +3,7 @@ packages:
   - packages/*
 
 allowBuilds:
+  "@bufbuild/buf": false
   esbuild: true
   workerd: true
 

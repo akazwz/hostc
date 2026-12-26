@@ -73,6 +73,12 @@ async function main(): Promise<number> {
 		process.on("SIGINT", stop);
 		process.on("SIGTERM", stop);
 		process.on("SIGHUP", stop);
+		// Whoever read our output is gone, as with `hostc 3000 | head`.
+		process.stdout.on("error", () => {
+			if (!stopping) {
+				stop();
+			}
+		});
 	});
 }
 
@@ -96,7 +102,8 @@ function printRequest(entry: RequestLog): void {
 	const color = entry.status >= 500 ? "red" : entry.status >= 400 ? "yellow" : "green";
 	const status = styleText(color, String(entry.status));
 	const duration = entry.websocket ? "" : styleText("dim", ` ${entry.durationMs}ms`);
-	console.log(`${styleText("dim", time)}  ${method}${status}  ${entry.path}${duration}`);
+	const error = entry.error ? styleText("red", `  ${entry.error}`) : "";
+	console.log(`${styleText("dim", time)}  ${method}${status}  ${entry.path}${duration}${error}`);
 }
 
 function describe(error: unknown): string {

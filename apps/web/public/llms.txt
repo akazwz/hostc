@@ -36,8 +36,15 @@ Exit codes: 0 stopped or help/version, 1 could not create or keep the tunnel (re
 - 404 Tunnel not found: wrong URL, or the tunnel was stopped or expired.
 - 502 Tunnel offline: hostc is reconnecting or was killed.
 - 502 Local server unavailable: the local server is not running on that port or crashed.
-- 504 Local server timed out: no response started within 120 seconds.
-- 503 Tunnel busy: 256 requests and WebSockets in flight and 1024 more waiting for a free one.
+- 504 Local server timed out: no response started within 120 seconds of the end of the request.
+- 502 Local server sent an invalid response: the answer was not valid HTTP. hostc prints the reason.
+- 503 Tunnel busy: 128 requests and WebSockets in flight and 256 more requests waiting for a free place.
+- 429 Too many WebSockets: 16 are open already.
+- 429 Tunnel limit reached: see below.
+
+## Limits
+
+A tunnel lasts up to 12 hours, 100,000 requests, or 50,000 WebSocket messages or 1 GiB over WebSockets. hostc then prints the reason and exits with code 1; start it again for a new URL. HTTP traffic and the number of tunnels per month are not limited.
 
 ## Safety
 

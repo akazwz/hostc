@@ -2,16 +2,18 @@
 
 A tunnel that gives a local HTTP/WebSocket server a public URL. pnpm monorepo, Node.js 22.23+.
 
-| Path                | Package           | What                                                                        |
-| ------------------- | ----------------- | --------------------------------------------------------------------------- |
-| `packages/protocol` | `@hostc/protocol` | wire format, messages, constants. Platform neutral: no Node or Workers APIs |
-| `packages/client`   | `@hostc/client`   | Node.js client (internal for now; a public SDK will follow)                 |
-| `apps/server`       | `@hostc/server`   | Cloudflare Worker + Durable Object `Tunnel`                                 |
-| `apps/cli`          | `hostc`           | the published CLI, bundled with tsdown                                      |
-| `apps/web`          | `web`             | hostc.dev: prerendered pages and llms.txt                                   |
+| Path                | Package           | What                                                                               |
+| ------------------- | ----------------- | ---------------------------------------------------------------------------------- |
+| `proto`             |                   | the messages between client and server, in Protocol Buffers                        |
+| `packages/protocol` | `@hostc/protocol` | their TypeScript (`src/gen`), constants. Platform neutral: no Node or Workers APIs |
+| `packages/client`   | `@hostc/client`   | Node.js client (internal for now; a public SDK will follow)                        |
+| `apps/server`       | `@hostc/server`   | Cloudflare Worker + Durable Object `Tunnel`                                        |
+| `apps/cli`          | `hostc`           | the published CLI, bundled with tsdown                                             |
+| `apps/web`          | `web`             | hostc.dev: prerendered pages and llms.txt                                          |
 
-`docs/protocol.md` is the specification: change it together with `@hostc/protocol`, and bump
-`PROTOCOL_VERSION` on any incompatible wire change; there is no backward compatibility.
+`proto/hostc/v7/frame.proto` and `docs/protocol.md` are the specification, for any server and client. After a change to
+the proto file run `pnpm gen` and commit what it writes. On an incompatible change bump `PROTOCOL_VERSION` and the
+package in `proto/` together; there is no backward compatibility.
 `docs/release.md` describes deploying and publishing, `docs/self-hosting.md` running your own server.
 
 ## How changes ship

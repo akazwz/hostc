@@ -53,6 +53,16 @@ describe("createTunnel", () => {
 		);
 	});
 
+	it.each([
+		["<html>Bad gateway</html>", "Server responded 502"],
+		[JSON.stringify({ error: "red \u001b[31malert\nnow" }), "Server responded 502: red  [31malert now"],
+	])("prints nothing of the server that doesn't belong in a terminal", async (body, message) => {
+		await withServer(
+			(_req, res) => res.writeHead(502).end(body),
+			async (url) => expect(createTunnel(url)).rejects.toMatchObject({ code: "server_error", message }),
+		);
+	});
+
 	it.each(["not JSON", JSON.stringify({ id: tunnel.id })])(
 		"reports malformed tunnel responses as server errors",
 		async (body) => {

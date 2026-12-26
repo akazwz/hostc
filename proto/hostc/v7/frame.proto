@@ -1,0 +1,122 @@
+// The hostc protocol, version 7: what the client (the CLI) and a server say to each other.
+//
+//   visitor ──HTTP(S)/WS(S)──▶ server ◀──one WebSocket── client ──▶ local server
+//
+// Every binary message on that WebSocket is one Packet. It is ordered and reliable, so frames carry no sequence
+// numbers. Each HTTP request or WebSocket of a visitor is a stream, and all streams share the connection.
+//
+//   HTTP        server: Open  data… End          client: Head  data… End
+//   WebSocket   server: Open                     client: Head (101)     then both: text | binary …  Close
+//
+// Either side may send Reset at any time to give up a stream. An HTTP stream is over with the client's End, or with a
+// Head that has no body, even if the request body is still on its way: the server then sends Reset instead of the rest.
+//
+// The heartbeat is not a frame but the text messages "hostc:ping" (client) and "hostc:pong" (server), always these
+// exact words: a Cloudflare Durable Object can answer a fixed text without waking up.
+syntax = "proto3";
+
+package hostc.v7;
+
+// What one side has to say at one moment, so that a small response is one message and not three. Each side may put as
+// many frames in a packet as it likes, up to 4096 and 1 MiB in all. They mean the same as in packets of their own.
+message Packet {
+  repeated Frame frames = 1;
+}
+
+message Frame {
+  // Given out by the server, from 1 up, and never used twice on one connection. A frame for a stream the receiver
+  // doesn't know is ignored: the stream has already ended.
+  uint32 stream_id = 1;
+
+  // A kind the receiver doesn't know is ignored. A new one that must not get lost needs a new protocol version.
+  oneof kind {
+    // server → client. Starts a stream.
+    Open open = 2;
+    // client → server. Answers Open.
+    Head head = 3;
+    // Both. Gives up the stream in both directions.
+    Reset reset = 4;
+
+    // HTTP only.
+    // A piece of a body, 1 byte to 64 KiB.
+    bytes data = 5;
+    // The body is complete.
+    End end = 6;
+    // Lets the peer send more of its body.
+    Window window = 7;
+
+    // WebSocket only. Messages are whole, at most 1 MiB - 64 bytes.
+    string text = 8;
+    bytes binary = 9;
+    // The WebSocket was closed.
+    Close close = 10;
+  }
+}
+
+message Open {
+  string method = 1;
+  // Path and query, starting with "/".
+  string path = 2;
+  repeated Header headers = 3;
+  // Whether data and End follow.
+  bool has_body = 4;
+  // Set when the visitor opens a WebSocket.
+  WebSocketOffer websocket = 5;
+}
+
+message WebSocketOffer {
+  // The subprotocols the visitor offers. May be empty.
+  repeated string protocols = 1;
+}
+
+message Head {
+  // 200 to 599, or 101 to accept a WebSocket. Any other answer to a WebSocket turns it down and goes to the visitor.
+  uint32 status = 1;
+  repeated Header headers = 2;
+  // Whether data and End follow. Never for a HEAD request or the statuses 204, 205 and 304.
+  bool has_body = 3;
+  // The subprotocol the local server chose, one of those offered. Empty for none.
+  string websocket_protocol = 4;
+}
+
+// Headers keep their order and may repeat.
+message Header {
+  string name = 1;
+  // Bytes, because a header may hold any encoding and a string must be UTF-8.
+  bytes value = 2;
+}
+
+message End {}
+
+message Close {
+  // As the WebSocket reported it. 1005 and 1006 can't be sent in a close frame: pass them on as 1000.
+  uint32 code = 1;
+  // At most 123 bytes.
+  string reason = 2;
+}
+
+message Reset {
+  Code code = 1;
+  // For people to read. Decide by the code.
+  string reason = 2;
+
+  enum Code {
+    CODE_UNSPECIFIED = 0;
+    // The other end left: the visitor, or the local server after it had answered.
+    CODE_CANCELLED = 1;
+    // Nothing answers at the local address.
+    CODE_UNREACHABLE = 2;
+    // The local server took too long to answer.
+    CODE_TIMEOUT = 3;
+    // The local server's answer can't be passed on.
+    CODE_INVALID_RESPONSE = 4;
+  }
+}
+
+// A sender starts with 256 KiB for each direction of an HTTP stream and may never have more than it was granted on
+// its way. The receiver grants bytes back once they have gone on to the visitor or the local server, and
+// may grant several pieces at once. A window never holds more than 4 MiB.
+message Window {
+  // More than 0. Counts the bytes of data and nothing else.
+  uint32 bytes = 1;
+}

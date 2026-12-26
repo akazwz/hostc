@@ -1,6 +1,6 @@
 {
 	"name": "hostc",
-	"version": "2.3.0",
+	"version": "2.4.0",
 	"description": "Give your dev server a public HTTPS URL in one command. WebSockets and hot reload included.",
 	"keywords": [
 		"cli",
@@ -50,6 +50,6 @@
 		"tsdown": "^0.23.12"
 	},
 	"engines": {
-		"node": ">=22.1"
+		"node": ">=22.13"
 	}
 }

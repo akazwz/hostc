@@ -12,6 +12,8 @@ export const WINDOW_BUDGET_BYTES = 16 * 1024 * 1024;
 const WINDOW_GROWTH_MS = 1000;
 /** Allowance for clock steps and jitter when comparing how long windows took. */
 const WINDOW_JITTER_MS = 5;
+/** A window is granted again in this many parts. Fewer would leave more of it unused while a grant is on its way. */
+const GRANTS_PER_WINDOW = 8;
 
 /** Extra window available to the streams of one tunnel connection. */
 export class WindowBudget {
@@ -38,6 +40,8 @@ export class GrowingWindow {
 	private fastestMs = 0;
 	/** The next hop had taken everything at some point during the current window. */
 	private caughtUp = false;
+	/** Bytes taken but not granted again yet. */
+	private owed = 0;
 
 	constructor(budget: WindowBudget) {
 		this.budget = budget;
@@ -45,9 +49,22 @@ export class GrowingWindow {
 
 	/**
 	 * Counts bytes the next hop took. `caughtUp` says nothing else is queued for it now. Returns the
-	 * bytes to grant on top of the ones taken.
+	 * bytes to grant, or 0 to say nothing yet: a grant for every chunk would double the messages.
 	 */
 	delivered(bytes: number, caughtUp: boolean, now = Date.now()): number {
+		const extra = this.grow(bytes, caughtUp, now);
+		this.owed += bytes + extra;
+		// The sender never waits for what is held back here: far more than a chunk of its window is left.
+		if (extra === 0 && this.owed < this.size / GRANTS_PER_WINDOW) {
+			return 0;
+		}
+		const grant = this.owed;
+		this.owed = 0;
+		return grant;
+	}
+
+	/** The bytes to widen the window by. */
+	private grow(bytes: number, caughtUp: boolean, now: number): number {
 		this.bytes += bytes;
 		this.caughtUp ||= caughtUp;
 		if (this.bytes < this.size) {

@@ -26,7 +26,7 @@ npx hostc@latest 3000
 ```
 
 Open the URL on any device. Every request shows up in your terminal as it arrives. Needs Node.js
-22.1 or later.
+22.13 or later.
 
 **The URL is public:** anyone who has it reaches your server, so only expose what you mean to share.
 
@@ -73,11 +73,13 @@ Press Ctrl+C to stop; the URL is released immediately. Restarting hostc gives a 
 
 ### Limits
 
-- 256 requests and WebSockets at once per tunnel. Up to 1024 more wait for a free one; beyond
-  that, requests get `503`.
+- 128 requests and WebSockets at once per tunnel, 16 of them WebSockets. Up to 256 more requests wait for a free
+  place; beyond that, they get `503`.
+- A tunnel lasts up to 12 hours, 100,000 requests, or 50,000 WebSocket messages or 1 GiB over WebSockets. hostc then
+  says so and exits; start it again for a new URL. There is no limit on tunnels per month or on HTTP traffic.
 - WebSocket messages up to 1 MiB. A stream also closes if your local server stops reading and over
   4 MiB is waiting for it.
-- Your local server has 2 minutes to start responding to a request.
+- Your local server has 2 minutes to start responding once it has the whole request.
 
 ### Always run `@latest`
 
@@ -89,13 +91,16 @@ copy stays on its version, and an outdated CLI stops at startup and tells you to
 
 What visitors see when a request can't reach your app:
 
-| Error                          | Meaning                                              | What to do                                         |
-| ------------------------------ | ---------------------------------------------------- | -------------------------------------------------- |
-| `404` Tunnel not found         | The tunnel was stopped or has expired                | Run hostc again for a new URL                      |
-| `502` Tunnel offline           | hostc isn't connected, usually while it reconnects   | Try again in a moment; check that hostc is running |
-| `502` Local server unavailable | The tunnel is up but your local server didn't answer | Check that it's running on the port you gave hostc |
-| `503` Tunnel busy              | Too many requests at once                            | Try again in a moment                              |
-| `504` Local server timed out   | No response started within 2 minutes                 | Check what your local server is stuck on           |
+| Error                                       | Meaning                                              | What to do                                         |
+| ------------------------------------------- | ---------------------------------------------------- | -------------------------------------------------- |
+| `404` Tunnel not found                      | The tunnel was stopped or has expired                | Run hostc again for a new URL                      |
+| `502` Tunnel offline                        | hostc isn't connected, usually while it reconnects   | Try again in a moment; check that hostc is running |
+| `502` Local server unavailable              | The tunnel is up but your local server didn't answer | Check that it's running on the port you gave hostc |
+| `502` Local server sent an invalid response | It answered with something that isn't valid HTTP     | Look at the reason hostc prints for that request   |
+| `429` Tunnel limit reached                  | The tunnel used up one of its [limits](#limits)      | Run hostc again for a new URL                      |
+| `429` Too many WebSockets                   | 16 are open already                                  | Close some of the pages                            |
+| `503` Tunnel busy                           | Too many requests at once                            | Try again in a moment                              |
+| `504` Local server timed out                | No response started within 2 minutes                 | Check what your local server is stuck on           |
 
 hostc is open source, so you can also [host it yourself](#self-hosting) and use `--server`.
 

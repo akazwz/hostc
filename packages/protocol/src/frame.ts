@@ -1,65 +1,82 @@
+import { create, fromBinary, type MessageInitShape, toBinary } from "@bufbuild/protobuf";
+
+import { MAX_PACKET_BYTES, MAX_PACKET_FRAMES } from "./constants.ts";
+import { type Frame, PacketSchema, type FrameSchema, type Reset_Code } from "./gen/hostc/v7/frame_pb.js";
+
 /**
- * Binary frame: `u8 type | u32 streamId (big endian) | payload`.
- *
- * The transport is one WebSocket, which is already ordered and reliable,
- * so frames carry no sequence numbers or checksums.
+ * The messages are described in proto/hostc/v7/frame.proto, which is all there is to know about the wire. Here
+ * they become bytes and back, with the checks a schema can't express.
  */
-export const FrameType = {
-	/** server → client. JSON `OpenMessage`. Starts a stream. */
-	Open: 1,
-	/** client → server. JSON `HeadMessage`. Response status and headers. */
-	Head: 2,
-	/** both. HTTP body chunk or binary WebSocket message. */
-	Data: 3,
-	/** both. Text WebSocket message (UTF-8). */
-	Text: 4,
-	/** both. End of this direction. Empty for HTTP, close code + reason for WebSockets. */
-	End: 5,
-	/** both. UTF-8 reason. Aborts the stream in both directions. */
-	Reset: 6,
-	/** both. u32. Grants more HTTP body bytes to the peer. */
-	Window: 7,
-} as const;
+export { type Close, EndSchema, type Frame, type Head, type Open, OpenSchema } from "./gen/hostc/v7/frame_pb.js";
+export { Reset_Code as ResetCode } from "./gen/hostc/v7/frame_pb.js";
 
-export type FrameType = (typeof FrameType)[keyof typeof FrameType];
-
-export const FRAME_HEADER_BYTES = 5;
 export const MAX_STREAM_ID = 0xffff_ffff;
 
-export type Frame = {
-	type: FrameType;
-	stream: number;
-	payload: Uint8Array;
-};
+/** What a frame says, for example `{ case: "data", value: bytes }`. */
+export type FrameKind = NonNullable<MessageInitShape<typeof FrameSchema>["kind"]>;
 
 export class ProtocolError extends Error {
 	override name = "ProtocolError";
 }
 
-const EMPTY = new Uint8Array(0);
+export type NewFrame = { streamId: number; kind: FrameKind };
 
-export function encodeFrame(type: FrameType, stream: number, payload: Uint8Array = EMPTY): Uint8Array<ArrayBuffer> {
-	if (!Number.isInteger(stream) || stream < 1 || stream > MAX_STREAM_ID) {
-		throw new ProtocolError(`invalid stream id ${stream}`);
+/** A packet with these frames. */
+export function encodeFrames(frames: NewFrame[]): Uint8Array<ArrayBuffer> {
+	for (const { streamId } of frames) {
+		if (!Number.isInteger(streamId) || streamId < 1 || streamId > MAX_STREAM_ID) {
+			throw new ProtocolError(`invalid stream id ${streamId}`);
+		}
 	}
-	const bytes = new Uint8Array(FRAME_HEADER_BYTES + payload.byteLength);
-	bytes[0] = type;
-	new DataView(bytes.buffer).setUint32(1, stream);
-	bytes.set(payload, FRAME_HEADER_BYTES);
-	return bytes;
+	return toBinary(PacketSchema, create(PacketSchema, { frames }));
 }
 
-export function decodeFrame(bytes: Uint8Array): Frame {
-	if (bytes.byteLength < FRAME_HEADER_BYTES) {
-		throw new ProtocolError("frame too short");
+/** A packet with one frame. */
+export function encodeFrame(streamId: number, kind: FrameKind): Uint8Array<ArrayBuffer> {
+	return encodeFrames([{ streamId, kind }]);
+}
+
+/**
+ * The frames of a packet. `data` and `binary` are views of `bytes`, not copies. The status of a `head` is not checked: a bad one fails its
+ * stream and not the connection, see `isValidStatus`.
+ */
+export function decodeFrames(bytes: Uint8Array): Frame[] {
+	if (bytes.byteLength > MAX_PACKET_BYTES) {
+		throw new ProtocolError("packet too large");
 	}
-	const type = bytes[0] as FrameType;
-	if (type < FrameType.Open || type > FrameType.Window) {
-		throw new ProtocolError(`unknown frame type ${type}`);
+	let frames: Frame[];
+	try {
+		({ frames } = fromBinary(PacketSchema, bytes, { readUnknownFields: false }));
+	} catch (error) {
+		throw new ProtocolError("malformed packet", { cause: error });
 	}
-	const stream = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(1);
-	if (stream === 0) {
+	if (frames.length > MAX_PACKET_FRAMES) {
+		throw new ProtocolError("too many frames in a packet");
+	}
+	frames.forEach(check);
+	return frames;
+}
+
+function check(frame: Frame): void {
+	if (frame.streamId === 0) {
 		throw new ProtocolError("stream id 0 is reserved");
 	}
-	return { type, stream, payload: bytes.subarray(FRAME_HEADER_BYTES) };
+	const { kind } = frame;
+	if (kind.case === "open" && (!kind.value.method || !kind.value.path.startsWith("/"))) {
+		throw new ProtocolError("invalid open");
+	}
+	if (kind.case === "data" && kind.value.byteLength === 0) {
+		throw new ProtocolError("empty data");
+	}
+	if (kind.case === "window" && kind.value.bytes === 0) {
+		throw new ProtocolError("empty window");
+	}
+}
+
+export function resetKind(code: Reset_Code, reason: string): FrameKind {
+	return { case: "reset", value: { code, reason } };
+}
+
+export function isValidStatus(status: number): boolean {
+	return status >= 100 && status <= 599;
 }

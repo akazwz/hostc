@@ -64,25 +64,33 @@ export async function createTunnel(server: string): Promise<CreateTunnelResponse
 }
 
 export function errorFromResponse(status: number, text: string): TunnelError {
-	let message = text;
-	try {
-		const body = JSON.parse(text) as { error?: unknown };
-		if (typeof body.error === "string") {
-			message = body.error;
-		}
-	} catch {
-		// Not JSON.
-	}
+	const message = errorMessage(text);
 	switch (status) {
 		case 426:
-			return new TunnelError("upgrade_required", message);
+			return new TunnelError("upgrade_required", message ?? "This hostc version is not supported by the server.");
 		case 429:
-			return new TunnelError("rate_limited", message);
+			return new TunnelError("rate_limited", message ?? "Too many requests. Try again in a minute.");
 		case 401:
-			return new TunnelError("unauthorized", message);
+			return new TunnelError("unauthorized", message ?? "Invalid tunnel token");
 		case 404:
-			return new TunnelError("tunnel_gone", message);
+			return new TunnelError("tunnel_gone", message ?? "Tunnel not found");
 		default:
-			return new TunnelError("server_error", `Server responded ${status}: ${message}`);
+			return new TunnelError("server_error", `Server responded ${status}${message ? `: ${message}` : ""}`);
 	}
+}
+
+/** What the server says went wrong. Anything but its own JSON, such as the HTML page of a proxy, helps nobody. */
+function errorMessage(text: string): string | undefined {
+	try {
+		const { error } = JSON.parse(text) as { error?: unknown };
+		return typeof error === "string" ? printable(error) : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** Text of the server is printed in a terminal, where control characters are commands. */
+export function printable(text: string): string {
+	// oxlint-disable-next-line no-control-regex
+	return text.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim();
 }

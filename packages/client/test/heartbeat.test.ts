@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 
-import { encodeFrame, encodeWindow, FrameType, PING } from "@hostc/protocol";
+import { encodeFrame, PING } from "@hostc/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { type WebSocket, WebSocketServer } from "ws";
 
@@ -18,7 +18,9 @@ afterEach(() => {
 });
 
 /** A tunnel server that never answers pings, and a Connection to it. */
-async function silentTunnel(): Promise<{ connection: Connection; tunnel: WebSocket; pings: () => number }> {
+async function silentTunnel(
+	target = "http://127.0.0.1:9",
+): Promise<{ connection: Connection; tunnel: WebSocket; pings: () => number }> {
 	const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
 	await once(server, "listening");
 	cleanups.push(() => {
@@ -35,7 +37,7 @@ async function silentTunnel(): Promise<{ connection: Connection; tunnel: WebSock
 			connectUrl: `ws://127.0.0.1:${(server.address() as AddressInfo).port}/`,
 			token: "token",
 		},
-		target: new URL("http://127.0.0.1:9"),
+		target: new URL(target),
 		onRequest: () => {},
 		heartbeat: HEARTBEAT,
 	});
@@ -60,10 +62,24 @@ describe("heartbeat", () => {
 		expect(closed).toEqual({ code: 1006, reason: "connection lost" });
 	});
 
+	it("gives a ping that waits behind a lot of data more time, but not for ever", async () => {
+		const local = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+		await once(local, "listening");
+		cleanups.push(() => local.close());
+		// At the slowest rate a link may have, this takes a second.
+		local.on("connection", (socket) => socket.send(Buffer.alloc(32 * 1024)));
+		const { connection, tunnel } = await silentTunnel(`http://127.0.0.1:${(local.address() as AddressInfo).port}`);
+		tunnel.send(encodeFrame(1, { case: "open", value: { method: "GET", path: "/", websocket: {} } }));
+		const started = Date.now();
+		await connection.closed;
+		expect(Date.now() - started).toBeGreaterThan(1000);
+		expect(Date.now() - started).toBeLessThan(2500);
+	});
+
 	it("keeps a connection whose pong is late while data keeps arriving", async () => {
 		const { connection, tunnel, pings } = await silentTunnel();
 		// The pong is stuck behind a slow upload: frames still arrive, the pong does not.
-		const feeding = setInterval(() => tunnel.send(encodeFrame(FrameType.Window, 7, encodeWindow(1))), 50);
+		const feeding = setInterval(() => tunnel.send(encodeFrame(7, { case: "window", value: { bytes: 1 } })), 50);
 		cleanups.push(() => clearInterval(feeding));
 		let closed = false;
 		void connection.closed.then(() => {
