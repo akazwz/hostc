@@ -13,7 +13,8 @@ this page works with the CLI: `npx hostc@latest 3000 --server https://example.co
 ## Tunnel API
 
 All API calls carry `hostc-protocol: 7`. A mismatch returns `426` with a message telling the user to upgrade; there is
-no fallback to older versions.
+no fallback to older versions. Clients should name themselves and their version in `User-Agent`, as the CLI does with
+`hostc/<version>`.
 
 | Request                                  | Result                                                        |
 | ---------------------------------------- | ------------------------------------------------------------- |

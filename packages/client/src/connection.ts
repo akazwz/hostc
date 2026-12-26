@@ -19,12 +19,13 @@ import {
 } from "@hostc/protocol";
 import { type RawData, WebSocket } from "ws";
 
-import { errorFromResponse, printable, PROTOCOL_HEADERS, TunnelError } from "./api.ts";
+import { apiHeaders, errorFromResponse, printable, TunnelError } from "./api.ts";
 import { createStream, describeError, type RequestLog, type Stream } from "./streams.ts";
 
 export type ConnectionOptions = {
 	tunnel: CreateTunnelResponse;
 	target: URL;
+	userAgent?: string;
 	onRequest: (entry: RequestLog) => void;
 	/** Heartbeat timing; tests shorten it. */
 	heartbeat?: { intervalMs: number; timeoutMs: number };
@@ -58,7 +59,7 @@ export class Connection {
 	static open(options: ConnectionOptions): Promise<Connection> {
 		return new Promise((resolve, reject) => {
 			const socket = new WebSocket(options.tunnel.connectUrl, {
-				headers: { authorization: `Bearer ${options.tunnel.token}`, ...PROTOCOL_HEADERS },
+				headers: { authorization: `Bearer ${options.tunnel.token}`, ...apiHeaders(options.userAgent) },
 				perMessageDeflate: false,
 				handshakeTimeout: 15_000,
 			});

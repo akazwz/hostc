@@ -31,7 +31,7 @@ async function main(): Promise<number> {
 
 	let tunnel: Tunnel;
 	try {
-		tunnel = await Tunnel.open({ server, target });
+		tunnel = await Tunnel.open({ server, target, userAgent: `hostc/${__HOSTC_VERSION__}` });
 	} catch (error) {
 		console.error(`${styleText("red", "error")} ${describe(error)}`);
 		return 1;
