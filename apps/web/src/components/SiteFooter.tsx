@@ -60,6 +60,9 @@ export function SiteFooter() {
 						<a href={site.github} {...link}>
 							{ui.star}
 						</a>
+						<a href={to("/abuse")} {...link}>
+							{ui.reportAbuse}
+						</a>
 					</Column>
 					<Column
 						title={

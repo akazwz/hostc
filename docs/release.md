@@ -22,6 +22,9 @@ Where things live: `hostc.dev` is the website (`hostc-web`), `hostc.dev/api/*` i
 (`hostc-tunnel`; the more specific route wins), `<id>.hostc.app` are the tunnels (`hostc-tunnel`),
 and the apex `hostc.app` redirects to `hostc.dev`.
 
+Mail to `abuse@` and `security@hostc.app` is forwarded by Cloudflare Email Routing (`cf email-routing`).
+`https://hostc.app/.well-known/security.txt` redirects to the one in `apps/web/public`; renew its `Expires` every year.
+
 | Setting           | `hostc-tunnel`                                                                            | `hostc-web`                                                     |
 | ----------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | Root directory    | `apps/server`                                                                             | `apps/web`                                                      |

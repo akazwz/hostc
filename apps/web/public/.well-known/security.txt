@@ -1,0 +1,6 @@
+Contact: mailto:security@hostc.app
+Contact: https://github.com/akazwz/hostc/security/advisories/new
+Expires: 2027-12-01T00:00:00.000Z
+Preferred-Languages: en, zh
+Canonical: https://hostc.dev/.well-known/security.txt
+Policy: https://github.com/akazwz/hostc/blob/main/SECURITY.md
