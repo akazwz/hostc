@@ -26,17 +26,19 @@ export class TunnelError extends Error {
 	}
 }
 
-export const PROTOCOL_HEADERS = { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) };
+export function apiHeaders(userAgent?: string): Record<string, string> {
+	return { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION), ...(userAgent && { "user-agent": userAgent }) };
+}
 
 const CREATE_TIMEOUT_MS = 15_000;
 
-export async function createTunnel(server: string): Promise<CreateTunnelResponse> {
+export async function createTunnel(server: string, userAgent?: string): Promise<CreateTunnelResponse> {
 	// The deadline covers both response headers and the complete JSON body.
 	const signal = AbortSignal.timeout(CREATE_TIMEOUT_MS);
 	try {
 		const response = await fetch(new URL(API_TUNNELS_PATH, server), {
 			method: "POST",
-			headers: PROTOCOL_HEADERS,
+			headers: apiHeaders(userAgent),
 			signal,
 		});
 		if (response.status !== 201) {

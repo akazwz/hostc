@@ -26,16 +26,26 @@ async function withServer(handler: http.RequestListener, run: (url: string) => P
 
 describe("createTunnel", () => {
 	it("creates a tunnel using the current protocol", async () => {
-		let request: { method?: string; path?: string; protocol?: string | string[] } = {};
+		let request: { method?: string; path?: string; protocol?: string | string[]; agent?: string } = {};
 		await withServer(
 			(req, res) => {
-				request = { method: req.method, path: req.url, protocol: req.headers[PROTOCOL_HEADER] };
+				request = {
+					method: req.method,
+					path: req.url,
+					protocol: req.headers[PROTOCOL_HEADER],
+					agent: req.headers["user-agent"],
+				};
 				res.writeHead(201, { "content-type": "application/json" });
 				res.end(JSON.stringify(tunnel));
 			},
-			async (url) => expect(await createTunnel(url)).toEqual(tunnel),
+			async (url) => expect(await createTunnel(url, "hostc/1.2.3")).toEqual(tunnel),
 		);
-		expect(request).toEqual({ method: "POST", path: "/api/tunnels", protocol: String(PROTOCOL_VERSION) });
+		expect(request).toEqual({
+			method: "POST",
+			path: "/api/tunnels",
+			protocol: String(PROTOCOL_VERSION),
+			agent: "hostc/1.2.3",
+		});
 	});
 
 	it.each([

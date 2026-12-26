@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.1
+
+- The CLI tells the tunnel server its name and version, such as `hostc/2.4.1`, so that we can see which versions are in
+  use. It sends nothing about you or your computer.
+
 ## 2.4.0
 
 - Protocol version 7: the messages between the CLI and the server are now defined in one Protocol Buffers file,
