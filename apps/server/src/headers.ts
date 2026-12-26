@@ -19,13 +19,20 @@ export function toFrameHeaders(headers: HeaderList): { name: string; value: Uint
 	return headers.map(([name, value]) => ({ name, value: encoder.encode(value) }));
 }
 
-/** Headers of the public request, as the local server should see them. */
+/**
+ * Headers of the public request, as the local server should see them. Cloudflare gives a Worker the visitor's address
+ * in `cf-connecting-ip` only. An `X-Forwarded-For` in the request is the visitor's own and could name any address.
+ */
 export function forwardedRequestHeaders(headers: Headers): HeaderList {
 	const list: HeaderList = [];
 	for (const [name, value] of headers) {
-		if (!name.startsWith("cf-") && name !== "cdn-loop" && name !== "host") {
+		if (!name.startsWith("cf-") && name !== "cdn-loop" && name !== "host" && name !== "x-forwarded-for") {
 			list.push([name, value]);
 		}
+	}
+	const visitor = headers.get("cf-connecting-ip");
+	if (visitor) {
+		list.push(["x-forwarded-for", visitor]);
 	}
 	return stripHopByHop(list);
 }
